@@ -301,70 +301,21 @@ let ladderRisen = false;      // the ladder climbs once, the first time real mil
    accumulates point by point before the fit appears, a Red Queen run plays out to its crossing,
    and fossil colonies turn slowly like specimens under a microscope. Every animation ends on the
    exact drawing a static render gives. prefers-reduced-motion skips straight to that drawing. */
-const RM = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
-const calm = () => !!(RM && RM.matches);
-const easeOut = (x) => 1 - Math.pow(1 - x, 3);
-const progress = new Map();   // key → 0..1; absent means "not shown yet"
-const tokens = new Map();     // key → id of the run allowed to write progress
-function prog(key) { return calm() ? 1 : (progress.has(key) ? progress.get(key) : 0); }
-function stop(key) { tokens.set(key, (tokens.get(key) || 0) + 1); progress.set(key, 1); }
-function play(key, dur, draw, { restart = false } = {}) {
-  if (calm()) { progress.set(key, 1); draw(); return; }
-  const busy = progress.has(key) && progress.get(key) < 1;
-  if (!restart && (busy || progress.get(key) === 1)) { draw(); return; }
-  const tok = (tokens.get(key) || 0) + 1; tokens.set(key, tok);
-  progress.set(key, 0);
-  const t0 = performance.now();
-  const tick = (now) => {
-    if (tokens.get(key) !== tok) return;
-    const x = Math.min(1, (now - t0) / dur);
-    progress.set(key, easeOut(x)); draw();
-    if (x < 1) requestAnimationFrame(tick);
-  };
-  requestAnimationFrame(tick);
-}
-// run a callback the first time an element is actually on screen (a hidden world tab is not)
-const seenFns = new WeakMap();
-const seenIO = ('IntersectionObserver' in window) ? new IntersectionObserver((entries) => {
-  for (const e of entries) {
-    if (!e.isIntersecting) continue;
-    seenIO.unobserve(e.target);
-    const fn = seenFns.get(e.target); seenFns.delete(e.target);
-    if (fn) fn();
-  }
-}, { threshold: 0.3 }) : null;
-const armed = new Map();      // key → element waiting to be seen
-function arm(key, el, dur, draw) {
-  if (!el || progress.has(key)) return;
-  const prev = armed.get(key);
-  if (prev === el) return;
-  if (prev && seenIO) { seenIO.unobserve(prev); seenFns.delete(prev); }
-  armed.set(key, el);
-  const go = () => { armed.delete(key); play(key, dur, draw); };
-  if (!seenIO || calm()) { go(); return; }
-  seenFns.set(el, go); seenIO.observe(el);
-}
+const { calm, prog, stop, reset, play, arm } = window.GenesisMotion;   // shared core: src/worlds.js
 // numbers that move from their previous value to the new one (from zero on first view)
 function countTo(el, to, fmt) {
   if (!el) return;
   const prev = Number(el.dataset.v);
   const key = 'count:' + el.id;
   // no data yet: cancel any count but leave the key unplayed, so the first real value still counts up
-  if (!isFinite(to)) { tokens.set(key, (tokens.get(key) || 0) + 1); progress.delete(key); delete el.dataset.v; el.textContent = '—'; return; }
+  if (!isFinite(to)) { reset(key); delete el.dataset.v; el.textContent = '—'; return; }
   el.dataset.v = to;
   const from = isFinite(prev) ? prev : 0;
   const draw = () => { el.textContent = fmt(from + (to - from) * prog(key)); };
   if (calm() || (isFinite(prev) && prev === to)) { stop(key); el.textContent = fmt(to); return; }
   if (!isFinite(prev)) { draw(); arm(key, el, 1300, draw); } else play(key, 1300, draw, { restart: true });
 }
-// panels settle in as they enter view
-const panelIO = (seenIO && !calm()) ? new IntersectionObserver((entries) => {
-  for (const e of entries) if (e.isIntersecting) { e.target.classList.add('seen'); panelIO.unobserve(e.target); }
-}, { threshold: 0.06 }) : null;
-if (panelIO) {
-  $('#world-obs').classList.add('obs-motion');
-  $$('#world-obs .obs-grid > .panel').forEach(p => panelIO.observe(p));
-}
+window.GenesisMotion.settle($('#world-obs'), '.obs-grid > .panel');
 
 async function fetchJSON(base, f) { const r = await fetch(base + f, { cache: 'no-store' }); if (!r.ok) throw new Error(r.status); return r.json(); }
 async function load() {

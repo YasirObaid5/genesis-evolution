@@ -251,9 +251,12 @@ body:not([data-world="herd"]) #world-herd, body:not([data-world="origins"]) #wor
 .ticker div.ms span { color: var(--sand); }
 @media (prefers-reduced-motion: reduce) { .preset, .btn, .fossil { transition: none; } }
 /* ---------- observatory motion ---------- */
-/* panels settle into place as they enter view (class added by JS only when IntersectionObserver exists) */
-.obs-motion .obs-grid > .panel { opacity: 0; transform: translateY(10px); transition: opacity .6s ease, transform .7s cubic-bezier(.2,.7,.2,1); }
-.obs-motion .obs-grid > .panel.seen { opacity: 1; transform: none; }
+/* panels settle into place as they enter view (class added by GenesisMotion.settle only when IntersectionObserver exists) */
+.motion-settle .obs-grid > .panel, .motion-settle .lab .panel { opacity: 0; transform: translateY(10px); transition: opacity .6s ease, transform .7s cubic-bezier(.2,.7,.2,1); }
+.motion-settle .obs-grid > .panel.seen, .motion-settle .lab .panel.seen { opacity: 1; transform: none; }
+/* water column: a new entry slides into the event log; lineage bars are drawn rising in canvas */
+.ticker > div.rise { animation: tick-in .5s cubic-bezier(.2,.7,.2,1) both; }
+@keyframes tick-in { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
 /* the complexity ladder climbs rung by rung, from the first cell upward */
 .ladder li.rise { animation: rung-in .5s cubic-bezier(.2,.7,.2,1) both; animation-delay: calc(var(--i, 0) * 80ms + 150ms); }
 @keyframes rung-in { from { opacity: 0; transform: translateX(var(--rung-dx, -10px)); } to { opacity: 1; transform: none; } }
@@ -266,8 +269,8 @@ body:not([data-world="herd"]) #world-herd, body:not([data-world="origins"]) #wor
 .fossil-detail:not([hidden]) { animation: detail-in .35s ease both; }
 @keyframes detail-in { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) {
-  .obs-motion .obs-grid > .panel { opacity: 1; transform: none; transition: none; }
-  .ladder li.rise, .fossil.rise, .fossil-detail:not([hidden]) { animation: none; }
+  .motion-settle .obs-grid > .panel, .motion-settle .lab .panel { opacity: 1; transform: none; transition: none; }
+  .ladder li.rise, .fossil.rise, .fossil-detail:not([hidden]), .ticker > div.rise { animation: none; }
 }
 /*@@EXPERIMENT_CSS@@*/
 </style>

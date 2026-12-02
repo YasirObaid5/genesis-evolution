@@ -8,6 +8,9 @@ const { Column, ADH, SOMA, SWIM, BOND, BUOY, LX, LZ, NX, NZ, DX, A, DT } = K;
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => Array.from(document.querySelectorAll(s));
 const css = (v) => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+const M = window.GenesisMotion;   // shared motion core: src/worlds.js
+// nothing to replay in a fresh pond: its charts and clock start live, already "played"
+['col:cFlow', 'col:cRiver', 'col:cArms', 'col:cGenes', 'col:clock', 'col:mini', 'col:lin'].forEach(M.stop);
 
 const L = {
   ar: {
@@ -340,20 +343,29 @@ function xTime(ctx, w, h, pad, xmin, xmax) {
   }
 }
 function empty(ctx, w, h) { ctx.fillStyle = css('--sand-3'); ctx.font = '12px ' + css('--body'); ctx.textAlign = 'center'; ctx.fillText(t('hist_empty'), w / 2, h / 2); }
-function lines(c, series, { ymin, ymax, ticks, fmt }) {
+// p < 1 replays the history up to a sweep (after a saved world is loaded); the live chart keeps a
+// small dot on the newest value of each main series so you can see where "now" is
+function lines(c, series, { ymin, ymax, ticks, fmt }, p = 1) {
   const { ctx, w, h } = fit(c); ctx.clearRect(0, 0, w, h);
   const H = sim.hist, pad = { l: 34, r: 8, t: 8, b: 18 };
   if (H.length < 2) return empty(ctx, w, h);
   const xmin = H[0].t, xmax = H[H.length - 1].t;
+  const xcut = p >= 1 ? Infinity : xmin + p * (xmax - xmin);
   axes(ctx, w, h, pad, ymin, ymax, ticks, fmt); xTime(ctx, w, h, pad, xmin, xmax);
   const X = (v) => pad.l + (v - xmin) / (xmax - xmin || 1) * (w - pad.l - pad.r), Y = (v) => pad.t + (1 - (v - ymin) / (ymax - ymin)) * (h - pad.t - pad.b);
   for (const s of series) {
     ctx.strokeStyle = s.color; ctx.lineWidth = s.width || 1.7; ctx.globalAlpha = s.alpha || 1; if (s.dash) ctx.setLineDash(s.dash);
-    ctx.beginPath(); let st = false;
-    for (const r of H) { const v = s.f(r); if (v === null || !isFinite(v)) { st = false; continue; } const x = X(r.t), y = Y(Math.min(ymax, Math.max(ymin, v))); st ? ctx.lineTo(x, y) : ctx.moveTo(x, y); st = true; }
+    ctx.beginPath(); let st = false, lastX = X(xmin), tip = null;
+    for (const r of H) { if (r.t > xcut) break; const v = s.f(r); if (v === null || !isFinite(v)) { st = false; continue; } const x = X(r.t), y = Y(Math.min(ymax, Math.max(ymin, v))); st ? ctx.lineTo(x, y) : ctx.moveTo(x, y); st = true; lastX = x; tip = [x, y]; }
     ctx.stroke(); ctx.setLineDash([]); ctx.globalAlpha = 1;
-    if (s.fill) { ctx.lineTo(X(H[H.length - 1].t), Y(ymin)); ctx.lineTo(X(H[0].t), Y(ymin)); ctx.closePath(); ctx.fillStyle = s.color; ctx.globalAlpha = 0.12; ctx.fill(); ctx.globalAlpha = 1; }
+    if (s.fill) { ctx.lineTo(lastX, Y(ymin)); ctx.lineTo(X(H[0].t), Y(ymin)); ctx.closePath(); ctx.fillStyle = s.color; ctx.globalAlpha = 0.12; ctx.fill(); ctx.globalAlpha = 1; }
+    if (tip && !s.alpha && !s.dash) { ctx.fillStyle = s.color; ctx.beginPath(); ctx.arc(tip[0], tip[1], 2.6, 0, 6.2832); ctx.fill(); }
   }
+  if (p < 1) sweep(ctx, X(Math.min(xcut, xmax)), pad, h);
+}
+function sweep(ctx, x, pad, h) {
+  ctx.strokeStyle = 'rgba(235,223,196,0.22)'; ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(x, pad.t); ctx.lineTo(x, h - pad.b); ctx.stroke();
 }
 const CLS_COL = ['#5d7480', '#3fb3a6', '#86c95e', '#f0c04a', '#ff7a59'];
 const GENE_COL = ['#7ad8ff', '#ffb86b', '#a6e3a1', '#c59cff', '#f0c04a'];
@@ -361,16 +373,17 @@ function drawFlow() {
   let mx = 20; for (const r of sim.hist) mx = Math.max(mx, r.rms * 1.2, Math.min(400, r.vmax));
   mx = Math.ceil(mx / 20) * 20;
   lines($('#cFlow'), [{ f: r => r.vmax, color: '#7ad8ff', width: 1, alpha: 0.45 }, { f: r => r.rms, color: '#7ad8ff', width: 2.2, fill: true }],
-    { ymin: 0, ymax: mx, ticks: [0, mx / 4, mx / 2, 3 * mx / 4, mx].map(v => Math.round(v)), fmt: v => v });
+    { ymin: 0, ymax: mx, ticks: [0, mx / 4, mx / 2, 3 * mx / 4, mx].map(v => Math.round(v)), fmt: v => v }, M.prog('col:cFlow'));
 }
 function drawRiver() {
   const c = $('#cRiver'); const { ctx, w, h } = fit(c); ctx.clearRect(0, 0, w, h);
-  const H = sim.hist, pad = { l: 34, r: 8, t: 6, b: 18 };
-  if (H.length < 2) return empty(ctx, w, h);
-  const xmin = H[0].t, xmax = H[H.length - 1].t;
+  const all = sim.hist, pad = { l: 34, r: 8, t: 6, b: 18 };
+  if (all.length < 2) return empty(ctx, w, h);
+  const xmin = all[0].t, xmax = all[all.length - 1].t, p = M.prog('col:cRiver');
+  const H = p >= 1 ? all : all.filter(r => r.t <= xmin + p * (xmax - xmin));
   const X = (v) => pad.l + (v - xmin) / (xmax - xmin || 1) * (w - pad.l - pad.r), Y = (v) => pad.t + (1 - v) * (h - pad.t - pad.b);
   const base = H.map(() => 0);
-  for (const k of [4, 3, 2, 1, 0]) {
+  if (H.length >= 2) for (const k of [4, 3, 2, 1, 0]) {
     ctx.beginPath();
     H.forEach((r, i) => { const y = Y(base[i] + r.cls[k]); i ? ctx.lineTo(X(r.t), y) : ctx.moveTo(X(r.t), y); });
     for (let i = H.length - 1; i >= 0; i--) ctx.lineTo(X(H[i].t), Y(base[i]));
@@ -378,10 +391,24 @@ function drawRiver() {
     H.forEach((r, i) => { base[i] += r.cls[k]; });
   }
   axes(ctx, w, h, pad, 0, 1, [0, 0.5, 1], v => Math.round(v * 100) + '%'); xTime(ctx, w, h, pad, xmin, xmax);
+  if (p < 1) sweep(ctx, X(xmin + p * (xmax - xmin)), pad, h);
+}
+// the depth profile is a live snapshot: its bars and curves glide toward each new measurement
+// instead of jumping every few frames (the drawn values trail the true ones by a fraction of a second)
+const profShown = { prof: null, profM: null, Iz: null, Cz: null };
+function easeProfile(k) {
+  const st = sim.stats;
+  for (const key of ['prof', 'profM', 'Iz', 'Cz']) {
+    const src = st[key]; if (!src) continue;
+    const cur = profShown[key];
+    if (!cur || cur.length !== src.length || M.calm()) { profShown[key] = Array.from(src); continue; }
+    for (let i = 0; i < src.length; i++) cur[i] += (src[i] - cur[i]) * k;
+  }
 }
 function drawProfile() {
   const c = $('#cProf'); const { ctx, w, h } = fit(c); ctx.clearRect(0, 0, w, h);
-  const st = sim.stats, pad = { l: 40, r: 10, t: 6, b: 16 };
+  if (!profShown.prof) easeProfile(1);
+  const st = profShown, pad = { l: 40, r: 10, t: 6, b: 16 };
   const H = h - pad.t - pad.b, W = w - pad.l - pad.r;
   let mx = 1; for (let i = 0; i < 16; i++) mx = Math.max(mx, st.prof[i] + st.profM[i]);
   const bh = H / 16;
@@ -406,22 +433,29 @@ function drawArms() {
     { f: r => sim.colonyDiameter(Math.max(1, r.meanSize)), color: '#86c95e', width: 2.2 },
     { f: r => (r.preds ? r.gape : null), color: '#ff7aa8', width: 2.2 },
     { f: r => sim.colonyDiameter(Math.max(1, r.maxSize)), color: '#86c95e', width: 1, alpha: 0.4, dash: [3, 3] },
-  ], { ymin: 0, ymax: mx, ticks: [0, mx / 2, mx].map(Math.round), fmt: v => v });
+  ], { ymin: 0, ymax: mx, ticks: [0, mx / 2, mx].map(Math.round), fmt: v => v }, M.prog('col:cArms'));
 }
 function drawGenes() {
   const sc = [1, 0.9, 1.5, 8, 1];
   lines($('#cGenes'), [0, 1, 2, 3, 4].map(k => ({ f: r => r.mg[k] / sc[k], color: GENE_COL[k], width: k === 0 ? 2.4 : 1.6 })),
-    { ymin: 0, ymax: 1, ticks: [0, 0.5, 1], fmt: v => v.toFixed(1) });
+    { ymin: 0, ymax: 1, ticks: [0, 0.5, 1], fmt: v => v.toFixed(1) }, M.prog('col:cGenes'));
 }
 function drawCharts() { drawFlow(); drawProfile(); drawRiver(); drawArms(); drawGenes(); }
+// time-series charts that replay their whole history when a saved world arrives
+const REPLAY = { cFlow: drawFlow, cRiver: drawRiver, cArms: drawArms, cGenes: drawGenes };
+function replayCharts() {
+  Object.entries(REPLAY).forEach(([id, draw], i) => { M.reset('col:' + id); M.arm('col:' + id, $('#' + id), 2000 + i * 150, draw); });
+}
 
 /* ---------------- status, ticker ---------------- */
 function fmtTime(sec) { return sec < 120 ? Math.round(sec) + ' ' + t('s') : sec < 7200 ? (sec / 60).toFixed(1) + ' ' + t('min') : (sec / 3600).toFixed(1) + ' ' + t('h'); }
 function updateStatus() {
   const st = sim.stats;
-  $('#kPhys').textContent = fmtTime(sim.t * DT);
-  $('#kBio').textContent = ((sim.t * DT * sim.p.acc) / 3600).toFixed(0) + ' ' + t('h');
-  $('#kGens').textContent = sim.gens.toFixed(0);
+  // after a saved world loads, the clock counts up to its age instead of jumping there
+  const k = M.prog('col:clock');
+  $('#kPhys').textContent = fmtTime(sim.t * DT * k);
+  $('#kBio').textContent = ((sim.t * DT * sim.p.acc * k) / 3600).toFixed(0) + ' ' + t('h');
+  $('#kGens').textContent = Math.round(sim.gens * k).toLocaleString('en');
   $('#kCells').textContent = st.n;
   $('#kOrg').textContent = Math.round(st.inGroups * 100) + '%';
   $('#kPred').textContent = st.preds;
@@ -436,8 +470,10 @@ function evText(e) { if (e.type === 'preset') return t('ev_preset') + ': ' + t(e
 function updateTicker(force) {
   if (!force && sim.events.length === lastEv) return;
   for (const e of sim.events) if (e.type.startsWith('ms_') && e.t > lastMs) { lastMs = e.t; banner = { text: t('banner_' + e.type), t0: performance.now() }; }
+  // only a genuinely new entry slides in; a full redraw (language, reset) does not
+  const fresh = !force && lastEv >= 0 && sim.events.length > lastEv;
   lastEv = sim.events.length;
-  $('#cTicker').innerHTML = sim.events.slice().reverse().map(e => `<div class="${e.type.startsWith('ms_') ? 'ms' : ''}"><time>${fmtTime(e.t * DT)}</time><span>${evText(e)}</span></div>`).join('');
+  $('#cTicker').innerHTML = sim.events.slice().reverse().map((e, i) => `<div class="${e.type.startsWith('ms_') ? 'ms' : ''}${fresh && i === 0 ? ' rise' : ''}"><time>${fmtTime(e.t * DT)}</time><span>${evText(e)}</span></div>`).join('');
 }
 
 /* ---------------- organism card ---------------- */
@@ -481,15 +517,25 @@ function drawMini(col) {
   const rel = cs.map(c => { let dx = c.x - col.cx; if (dx > LX / 2) dx -= LX; if (dx < -LX / 2) dx += LX; return [dx, c.z - col.cz, c]; });
   for (const [x, z] of rel) mr = Math.max(mr, Math.hypot(x, z) + A * 2.5);
   const s = Math.min(w, h) / (2 * mr) * 0.9, ox = w / 2, oy = h / 2;
+  // just after selection the organism assembles along its bonds (breadth-first from one cell)
+  const p = M.prog('col:mini');
+  let shownSet = null;
+  if (p < 1 && cs.length > 1) {
+    const order = [cs[0]], seen = new Set(order), inCol = new Set(cs);
+    for (let i = 0; i < order.length; i++) for (const o of order[i].bonds) if (inCol.has(o) && !seen.has(o)) { seen.add(o); order.push(o); }
+    for (const c of cs) if (!seen.has(c)) order.push(c);
+    shownSet = new Set(order.slice(0, Math.max(1, Math.ceil(p * order.length))));
+  }
+  const vis = shownSet ? rel.filter(r => shownSet.has(r[2])) : rel;
   ctx.globalCompositeOperation = 'lighter';
-  for (const [x, z] of rel) { const hr = A * s * 3.5; ctx.globalAlpha = 0.25; ctx.drawImage(halo[((col.hue / 10) | 0) % HB], ox + x * s - hr, oy + z * s - hr, 2 * hr, 2 * hr); }
+  for (const [x, z] of vis) { const hr = A * s * 3.5; ctx.globalAlpha = 0.25; ctx.drawImage(halo[((col.hue / 10) | 0) % HB], ox + x * s - hr, oy + z * s - hr, 2 * hr, 2 * hr); }
   ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
-  const pos = new Map(rel.map(([x, z, c]) => [c, [ox + x * s, oy + z * s]]));
+  const pos = new Map(vis.map(([x, z, c]) => [c, [ox + x * s, oy + z * s]]));
   ctx.strokeStyle = 'rgba(225,245,230,0.6)'; ctx.lineWidth = Math.max(1, s * 0.6); ctx.beginPath();
-  for (const [, , c] of rel) for (const o of c.bonds) if (o.id > c.id && pos.has(o)) { const a = pos.get(c), b = pos.get(o); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); }
+  for (const [, , c] of vis) for (const o of c.bonds) if (o.id > c.id && pos.has(o)) { const a = pos.get(c), b = pos.get(o); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); }
   ctx.stroke();
   const cr = A * s * 0.95, now = performance.now() / 90;
-  for (const [x, z, c] of rel) {
+  for (const [x, z, c] of vis) {
     const X = ox + x * s, Y = oy + z * s;
     ctx.fillStyle = c.soma ? '#ffc06e' : `hsl(${col.hue},70%,62%)`;
     ctx.beginPath(); ctx.arc(X, Y, cr, 0, 6.2832); ctx.fill();
@@ -505,8 +551,9 @@ function drawLineage(col) {
   const { ctx, w, h } = fit($('#cLin')); ctx.clearRect(0, 0, w, h);
   const lin = sim.lineage(col, 48).reverse(); if (!lin.length) return;
   let mx = 2; for (const r of lin) mx = Math.max(mx, Math.log2(r.peak + 1));
-  const bw = (w - 4) / lin.length;
-  lin.forEach((r, i) => { const v = Math.log2(r.peak + 1) / mx, bh = Math.max(2, v * (h - 16)); ctx.fillStyle = `hsl(${r.hue},65%,${r.peak > 1 ? 60 : 42}%)`; ctx.fillRect(2 + i * bw, h - 14 - bh, Math.max(1, bw - 1.5), bh); });
+  const bw = (w - 4) / lin.length, p = M.prog('col:lin');
+  // after a new selection the ancestors' bars rise from the oldest to the newest
+  lin.forEach((r, i) => { const q = p >= 1 ? 1 : M.easeOut(Math.min(1, Math.max(0, p * 1.6 - (i / lin.length) * 0.6))); const v = Math.log2(r.peak + 1) / mx, bh = Math.max(2, v * (h - 16)) * q; if (bh < 0.5) return; ctx.fillStyle = `hsl(${r.hue},65%,${r.peak > 1 ? 60 : 42}%)`; ctx.fillRect(2 + i * bw, h - 14 - bh, Math.max(1, bw - 1.5), bh); });
   ctx.direction = 'ltr'; ctx.fillStyle = css('--sand-3'); ctx.font = '10px ' + css('--mono'); ctx.textBaseline = 'bottom';
   ctx.textAlign = 'left'; ctx.fillText('gen ' + lin[0].gen, 2, h); ctx.textAlign = 'right'; ctx.fillText('gen ' + lin[lin.length - 1].gen, w - 2, h);
 }
@@ -598,7 +645,12 @@ function bind() {
     if (drag && !drag.moved) {
       const r = canvas.getBoundingClientRect(), s = (r.width / LX) * cam.z, { ox, oy } = view(r.width, r.height);
       const wx = (e.clientX - r.left - ox) / s, wz = (e.clientY - r.top - oy) / s;
+      const prev = selected;
       selected = sim.colonyAt(wx, wz, 12 + 14 / cam.z); if (!selected) follow = false;
+      if (selected && selected !== prev) {
+        M.play('col:mini', Math.min(1600, 400 + 45 * selected.cells.length), () => {}, { restart: true });
+        M.play('col:lin', 900, () => { if (selected) drawLineage(selected); }, { restart: true });
+      }
       renderCard();
     }
     drag = null;
@@ -624,8 +676,11 @@ function loop() {
     }
     drawTank();
     frame++;
-    if (frame % 8 === 0) updateStatus();
-    if (frame % 20 === 0) { drawCharts(); updateTicker(); }
+    // the depth profile glides every other frame; the selected organism's flagella beat every frame
+    if (frame % 2 === 0) { easeProfile(0.18); drawProfile(); }
+    if (selected && selected.alive && selected.cells.length && !$('#cMini').hidden) drawMini(selected);
+    if (frame % 8 === 0 || M.prog('col:clock') < 1) updateStatus();
+    if (frame % 20 === 0) { drawFlow(); drawRiver(); drawArms(); drawGenes(); updateTicker(); }
     if (frame % 12 === 0 && selected) renderCard();
   }
   requestAnimationFrame(loop);
@@ -634,7 +689,15 @@ bind(); applyLang();
 window.__column = {
   get sim() { return sim; }, cam,
   // load a saved world (from the perpetual run) and keep simulating it here
-  load(st) { sim = Column.fromState(st); resumedModel = String(st.modelVersion || 'legacy') !== K.MODEL_VERSION; selected = null; follow = false; lastEv = -1; lastMs = sim.t; banner = null; cam.z = 1; cam.x = LX / 2; cam.y = LZ / 2; sync(); updateTicker(true); renderCard(); drawCharts(); updateStatus(); },
+  load(st) {
+    sim = Column.fromState(st); resumedModel = String(st.modelVersion || 'legacy') !== K.MODEL_VERSION; selected = null; follow = false; lastEv = -1; lastMs = sim.t; banner = null; cam.z = 1; cam.x = LX / 2; cam.y = LZ / 2;
+    profShown.prof = null;
+    // a saved world arrives with its whole past: the charts trace it forward and the clock counts up to its age
+    replayCharts();
+    M.play('col:clock', 1600, updateStatus, { restart: true });
+    sync(); updateTicker(true); renderCard(); drawCharts(); updateStatus();
+  },
 };
+M.settle($('#world-column'), '.lab .panel');
 requestAnimationFrame(loop);
 })();
