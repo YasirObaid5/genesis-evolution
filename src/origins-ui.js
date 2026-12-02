@@ -7,6 +7,8 @@ const { Origins, ADH, SECR, SOMA, SINGLE, FIS, W, H, R, GX, GY } = GenesisOrigin
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => Array.from(document.querySelectorAll(s));
 const css = (v) => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+const M = window.GenesisMotion;   // shared motion core: src/worlds.js
+['org:mini', 'org:lin', 'org:price'].forEach(M.stop);
 const MIN_PER_TICK = 0.5;            // one step ≈ 30 s of microbial time
 const UM_PER_UNIT = 0.625;           // cell diameter 8 units ≈ 5 µm, yeast-sized
 
@@ -395,9 +397,12 @@ function drawPrice() {
   axes(ctx, w, h, pad, -m, m, [-m * 0.9, -m * 0.45, 0, m * 0.45, m * 0.9].map(v => +v.toPrecision(2)), v => (v > 0 ? '+' : '') + v.toFixed(3));
   ctx.strokeStyle = css('--sand-2'); ctx.globalAlpha = 0.8; ctx.beginPath(); ctx.moveTo(pad.l, Y(0)); ctx.lineTo(w - pad.r, Y(0)); ctx.stroke(); ctx.globalAlpha = 1;
   const slot = (w - pad.l - pad.r) / 36, bw = Math.max(2, slot * 0.36);
+  // a new measurement's bars grow out of the zero line
+  const grow = M.prog('org:price');
   P.forEach((p, i) => {
     const x = pad.l + i * slot + slot * 0.1;
-    const b = p.secr.between, wi = p.secr.within;
+    const k = i === P.length - 1 ? grow : 1;
+    const b = p.secr.between * k, wi = p.secr.within * k;
     ctx.fillStyle = '#3fb3a6'; ctx.fillRect(x, Math.min(Y(0), Y(b)), bw, Math.abs(Y(b) - Y(0)) || 1);
     ctx.fillStyle = '#ff7a59'; ctx.fillRect(x + bw + 1, Math.min(Y(0), Y(wi)), bw, Math.abs(Y(wi) - Y(0)) || 1);
   });
@@ -450,14 +455,16 @@ function lines(c, series, { ymin, ymax, ticks, fmt, log2 }) {
   for (const s of series) {
     ctx.strokeStyle = s.color; ctx.lineWidth = s.width || 1.7; ctx.globalAlpha = s.alpha || 1;
     if (s.dash) ctx.setLineDash(s.dash);
-    ctx.beginPath(); let started = false;
+    ctx.beginPath(); let started = false, tip = null;
     for (const r of Hh) {
       let v = s.f(r); if (v === null || !isFinite(v)) { started = false; continue; }
       if (log2) v = Math.log2(Math.max(1, v));
       const x = X(r.t), y = Y(Math.min(ymax, Math.max(ymin, v)));
-      started ? ctx.lineTo(x, y) : ctx.moveTo(x, y); started = true;
+      started ? ctx.lineTo(x, y) : ctx.moveTo(x, y); started = true; tip = [x, y];
     }
     ctx.stroke(); ctx.setLineDash([]); ctx.globalAlpha = 1;
+    // a dot on the newest value marks "now"
+    if (tip && !s.alpha && !s.dash) { ctx.fillStyle = s.color; ctx.beginPath(); ctx.arc(tip[0], tip[1], 2.6, 0, 6.2832); ctx.fill(); }
   }
 }
 function drawArms() {
@@ -504,10 +511,12 @@ function updateTicker(force) {
   for (const e of sim.events) {
     if (e.type.startsWith('ms_') && e.t > lastMsSeen) { lastMsSeen = e.t; banner = { text: t('banner_' + e.type), t0: performance.now() }; }
   }
+  // only a genuinely new entry slides in; a full redraw (language, reset) does not
+  const fresh = !force && lastEv >= 0 && sim.events.length > lastEv;
   lastEv = sim.events.length;
-  $('#oTicker').innerHTML = sim.events.slice().reverse().map(e => {
+  $('#oTicker').innerHTML = sim.events.slice().reverse().map((e, i) => {
     const hrs = e.t * MIN_PER_TICK / 60;
-    return `<div class="${e.type.startsWith('ms_') ? 'ms' : ''}"><time>${hrs.toFixed(1)}${t('hr')}</time><span>${evText(e)}</span></div>`;
+    return `<div class="${e.type.startsWith('ms_') ? 'ms' : ''}${fresh && i === 0 ? ' rise' : ''}"><time>${hrs.toFixed(1)}${t('hr')}</time><span>${evText(e)}</span></div>`;
   }).join('');
 }
 
@@ -552,16 +561,26 @@ function drawMini(col) {
   for (const c of cs) { sx += c.x; sy += c.y; } sx /= cs.length; sy /= cs.length;
   let mr = R * 2; for (const c of cs) mr = Math.max(mr, Math.hypot(c.x - sx, c.y - sy) + R * 2);
   const s = Math.min(w, h) / (2 * mr) * 0.9, ox = w / 2 - sx * s, oy = h / 2 - sy * s;
+  // just after selection the organism assembles along its bonds (breadth-first from one cell)
+  const p = M.prog('org:mini');
+  let vis = cs;
+  if (p < 1 && cs.length > 1) {
+    const order = [cs[0]], seen = new Set(order), inCol = new Set(cs);
+    for (let i = 0; i < order.length; i++) for (const o of order[i].b) if (inCol.has(o) && !seen.has(o)) { seen.add(o); order.push(o); }
+    for (const c of cs) if (!seen.has(c)) order.push(c);
+    vis = order.slice(0, Math.max(1, Math.ceil(p * order.length)));
+  }
+  const shown = new Set(vis);
   ctx.globalCompositeOperation = 'lighter';
   const hr = R * s * 4;
-  for (const c of cs) { ctx.globalAlpha = 0.22; ctx.drawImage(halo[((col.hue / 10) | 0) % HB], c.x * s + ox - hr, c.y * s + oy - hr, 2 * hr, 2 * hr); }
+  for (const c of vis) { ctx.globalAlpha = 0.22; ctx.drawImage(halo[((col.hue / 10) | 0) % HB], c.x * s + ox - hr, c.y * s + oy - hr, 2 * hr, 2 * hr); }
   ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
   ctx.strokeStyle = 'rgba(214,240,255,0.55)'; ctx.lineWidth = Math.max(1, s * 0.5);
   ctx.beginPath();
-  for (const c of cs) for (const o of c.b) if (o.id > c.id) { ctx.moveTo(c.x * s + ox, c.y * s + oy); ctx.lineTo(o.x * s + ox, o.y * s + oy); }
+  for (const c of vis) for (const o of c.b) if (o.id > c.id && shown.has(o)) { ctx.moveTo(c.x * s + ox, c.y * s + oy); ctx.lineTo(o.x * s + ox, o.y * s + oy); }
   ctx.stroke();
   const cr = Math.max(2, R * s * 0.92);
-  for (const c of cs) {
+  for (const c of vis) {
     const x = c.x * s + ox, y = c.y * s + oy;
     ctx.fillStyle = c.type === 1 ? '#ffb86b' : `hsl(${col.hue},78%,66%)`;
     ctx.beginPath(); ctx.arc(x, y, cr, 0, 6.2832); ctx.fill();
@@ -574,10 +593,13 @@ function drawLineage(col) {
   const lin = sim.lineage(col, 48).reverse();
   if (!lin.length) return;
   let mx = 2; for (const r of lin) mx = Math.max(mx, Math.log2(r.peak + 1));
-  const bw = (w - 4) / lin.length;
+  const bw = (w - 4) / lin.length, p = M.prog('org:lin');
   ctx.direction = 'ltr';
+  // after a new selection the ancestors' bars rise from the oldest to the newest
   lin.forEach((r, i) => {
-    const v = Math.log2(r.peak + 1) / mx, bh = Math.max(2, v * (h - 16));
+    const q = p >= 1 ? 1 : M.easeOut(Math.min(1, Math.max(0, p * 1.6 - (i / lin.length) * 0.6)));
+    const v = Math.log2(r.peak + 1) / mx, bh = Math.max(2, v * (h - 16)) * q;
+    if (bh < 0.5) return;
     ctx.fillStyle = `hsl(${r.hue},70%,${r.peak > 1 ? 62 : 45}%)`;
     const x = 2 + i * bw;
     ctx.fillRect(x, h - 14 - bh, Math.max(1, bw - 1.5), bh);
@@ -676,8 +698,13 @@ function bind() {
       const r = canvas.getBoundingClientRect(); const s = (r.width / W) * cam.z;
       const { ox, oy } = view(r.width, r.height);
       const wx = (e.clientX - r.left - ox) / s, wy = (e.clientY - r.top - oy) / s;
+      const prev = selected;
       selected = sim.colonyAt(wx, wy, 10 + 8 / cam.z);
       if (!selected) follow = false;
+      if (selected && selected !== prev) {
+        M.play('org:mini', Math.min(1600, 400 + 45 * selected.cells.length), () => { if (selected && selected.alive && selected.cells.length) drawMini(selected); }, { restart: true });
+        M.play('org:lin', 900, () => { if (selected) drawLineage(selected); }, { restart: true });
+      }
       renderCard();
     }
     drag = null;
@@ -706,16 +733,21 @@ function loop() {
     }
     drawScope();
     frame++;
+    // a new Price-equation measurement: its bars grow in (checked before any redraw)
+    const lp = sim.price.length ? sim.price[sim.price.length - 1].t : -1;
+    if (lp !== lastPriceT) { if (lastPriceT >= 0 && lp >= 0) M.play('org:price', 700, drawPrice, { restart: true }); lastPriceT = lp; }
     if (frame % 8 === 0) updateStatus();
     if (frame % 20 === 0) { drawCharts(); updateTicker(); }
     if (frame % 12 === 0 && selected) renderCard();
   }
   requestAnimationFrame(loop);
 }
+let lastPriceT = -1;
 
 bind();
 applyLang();
 updateStatus();
 window.__origins = { get sim() { return sim; }, cam };
+M.settle($('#world-origins'), '.lab .panel');
 requestAnimationFrame(loop);
 })();
