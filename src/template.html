@@ -1,5 +1,5 @@
 <title>Genesis Evolution Lab</title>
-<meta name="description" content="A living genetics laboratory: evolving animals with diploid genomes, estrus cycles and neural brains, with natural selection, artificial insemination and genomic selection.">
+<meta name="description" content="Genesis is a living browser evolution laboratory with a Stokes-flow water column, multicellular origins with the Price equation, quantitative genetics herd breeding, paired experiments, a perpetual world, and a laws observatory.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans+Arabic:wght@400;500;600&family=Reem+Kufi:wght@500;700&display=swap">
@@ -199,9 +199,24 @@ body:not([data-world="herd"]) #world-herd, body:not([data-world="origins"]) #wor
 .ticker div.ms time { color: var(--saffron); opacity: .7; }
 
 /* ---------- observatory ---------- */
+.obs-intro { grid-template-columns: minmax(0, 1fr); }
+.obs-intro > div { min-width: 0; }
+.obs-intro p, #bSource { overflow-wrap: anywhere; word-break: break-word; }
+.obs-exports { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.obs-exports .btn[disabled] { opacity: .45; cursor: not-allowed; }
+.obs-head-row { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px 12px; margin-bottom: 8px; }
+.obs-head-row h2 { margin: 0; }
+.obs-filter { flex-wrap: wrap; max-width: 100%; }
 .obs-grid { display: grid; gap: 14px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .obs-grid .span2 { grid-column: 1 / -1; }
 @media (max-width: 860px) { .obs-grid { grid-template-columns: minmax(0, 1fr); } }
+.obs-hoverable { cursor: crosshair; touch-action: pan-y; }
+.obs-readout { font-size: var(--fs-xs); color: var(--sand-2); margin-top: 6px; min-height: 1.4em; line-height: 1.5; }
+.obs-table-wrap { overflow-x: auto; max-width: 100%; }
+.obs-table { width: 100%; border-collapse: collapse; font-size: var(--fs-s); min-width: 480px; }
+.obs-table th { text-align: start; font-weight: 500; font-size: var(--fs-xs); color: var(--sand-2); padding: 6px 8px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+.obs-table td { padding: 7px 8px; border-bottom: 1px solid rgba(38,54,60,.55); white-space: nowrap; }
+.obs-table tr:last-child td { border-bottom: 0; }
 .ladder { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
 .ladder li { display: flex; justify-content: space-between; gap: 10px; align-items: baseline; padding: 6px 10px; border-radius: 8px; background: var(--ink-2); font-size: var(--fs-s); color: var(--sand-3); border-inline-start: 3px solid var(--line); }
 .ladder li.on { color: var(--sand); border-inline-start-color: var(--leaf); }
@@ -210,9 +225,17 @@ body:not([data-world="herd"]) #world-herd, body:not([data-world="origins"]) #wor
 .ladder li.ceiling { background: none; border: 0; border-top: 1px dashed var(--heat); border-radius: 0; color: var(--heat); padding-top: 10px; margin-top: 4px; font-size: var(--fs-xs); }
 .ladder li.locked { opacity: .55; }
 .fossils { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 10px; }
-.fossil { margin: 0; background: var(--ink-2); border-radius: 8px; padding: 6px; display: grid; gap: 4px; }
+.fossil { margin: 0; background: var(--ink-2); border: 1px solid transparent; border-radius: 8px; padding: 6px; display: grid; gap: 4px; text-align: start; cursor: pointer; transition: border-color .15s, transform .15s; }
+.fossil:hover { border-color: var(--sand-3); transform: translateY(-1px); }
+.fossil.on { border-color: var(--saffron); box-shadow: 0 0 0 1px rgba(227,163,59,.35); }
 .fossil canvas { width: 100%; aspect-ratio: 1 / 1; display: block; border-radius: 6px; }
-.fossil figcaption { display: grid; font-size: var(--fs-xs); color: var(--sand-2); }
+.fossil .fossil-cap { display: grid; font-size: var(--fs-xs); color: var(--sand-2); }
+.fossil .fossil-cap b { color: var(--sand); }
+.fossil-detail { display: grid; grid-template-columns: minmax(0, 220px) minmax(0, 1fr); gap: 14px; background: var(--ink-2); border: 1px solid var(--saffron); border-radius: var(--r); padding: 12px; margin-bottom: 12px; align-items: start; }
+@media (max-width: 640px) { .fossil-detail { grid-template-columns: minmax(0, 1fr); } }
+.fossil-detail-canvas canvas { width: min(100%, 220px); margin-inline: auto; aspect-ratio: 1 / 1; display: block; border-radius: 8px; border: 1px solid var(--line); }
+.fossil-detail-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 8px; }
+.fossil-detail-head h3 { margin: 0; font-family: var(--display); font-size: var(--fs-l); font-weight: 500; }
 .laws { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 12px; }
 .law { background: var(--ink-2); border-radius: 10px; padding: 10px 12px; display: grid; gap: 6px; align-content: start; min-width: 0; }
 .law header { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
@@ -220,11 +243,13 @@ body:not([data-world="herd"]) #world-herd, body:not([data-world="origins"]) #wor
 .law canvas.lawc { width: 100%; height: 150px; display: block; }
 .law .eq { margin-top: 0; }
 .law .eq div { background: var(--ink-1); }
+.rq-bar { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 6px 10px; }
+.rq-bar .leg { margin-top: 0; }
 .pill.good { border-color: var(--good); color: var(--good); }
 .pill.bad { border-color: var(--bad); color: var(--bad); }
 .pill.wait { border-color: var(--sand-3); color: var(--sand-2); }
 .ticker div.ms span { color: var(--sand); }
-@media (prefers-reduced-motion: reduce) { .preset, .btn { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .preset, .btn, .fossil { transition: none; } }
 /*@@EXPERIMENT_CSS@@*/
 </style>
 
@@ -256,6 +281,7 @@ body:not([data-world="herd"]) #world-herd, body:not([data-world="origins"]) #wor
       <div class="seg" id="speed" role="group" aria-label="speed">
         <button data-v="1">1×</button><button data-v="4" class="on">4×</button><button data-v="12">12×</button><button data-v="30">30×</button>
       </div>
+      <button class="btn" id="hSnap" type="button" data-i18n="snap">لقطة PNG</button>
     </div>
   </div>
 <section class="intro" id="intro">

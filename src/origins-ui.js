@@ -19,7 +19,7 @@ const L = {
     o_aggr: 'الالتحام بالغرباء', o_aggr_d: 'خلايا من سلالات مختلفة تلتصق عند التلامس',
     lifecycle: 'دورة الحياة', lc_free: 'تتطور', lc_single: 'خلية واحدة', lc_chunk: 'تفتّت',
     o_env: 'البيئة', o_simple: 'غذاء بسيط (بقع متحركة)', o_poly: 'غذاء معقد يحتاج إنزيمًا', o_patch: 'سرعة انجراف البقع', o_cost: 'تكلفة إفراز الإنزيم', o_mut: 'معدل الطفرات لكل جين',
-    o_actions: 'تدخلات', o_big: 'أطلق مفترسات أكبر', o_plague: 'انقراض جماعي 85%', o_reset: 'قطرة جديدة',
+    o_actions: 'تدخلات', o_big: 'أطلق مفترسات أكبر', o_plague: 'انقراض جماعي 85%', o_reset: 'قطرة جديدة', o_snap: 'لقطة PNG', o_extinctT: 'انقرضت الخلايا في القطرة', o_extinctD: 'جرّب غذاءً أوفر أو تكلفة إفراز أقل.',
     o_color: 'التلوين', cb_lin: 'السلالة', cb_type: 'نوع الخلية (تكاثرية / جسدية)', cb_secr: 'التعاون (إفراز الإنزيم)', cb_adh: 'الالتصاق',
     o_river: 'نهر الأشكال', o_river_s: 'نسبة الخلايا حسب حجم الكائن الذي تعيش فيه',
     o_price: 'معادلة برايس', o_price_s: 'الانتخاب على التعاون: بين الكائنات مقابل داخلها',
@@ -61,7 +61,7 @@ const L = {
     o_aggr: 'Stick to strangers', o_aggr_d: 'Cells of different lineages bond on contact',
     lifecycle: 'Life cycle', lc_free: 'Evolves', lc_single: 'Single cell', lc_chunk: 'Fragments',
     o_env: 'Environment', o_simple: 'Simple food (drifting patches)', o_poly: 'Complex food needing enzyme', o_patch: 'Patch drift speed', o_cost: 'Cost of secreting enzyme', o_mut: 'Mutation rate per gene',
-    o_actions: 'Interventions', o_big: 'Release bigger predators', o_plague: 'Mass extinction 85%', o_reset: 'New drop',
+    o_actions: 'Interventions', o_big: 'Release bigger predators', o_plague: 'Mass extinction 85%', o_reset: 'New drop', o_snap: 'PNG snapshot', o_extinctT: 'The cells in the drop went extinct', o_extinctD: 'Try richer food or a lower secretion cost.',
     o_color: 'Colour by', cb_lin: 'Lineage', cb_type: 'Cell type (germ / soma)', cb_secr: 'Cooperation (enzyme secretion)', cb_adh: 'Adhesion',
     o_river: 'River of forms', o_river_s: 'Share of cells by the size of the organism they live in',
     o_price: 'Price equation', o_price_s: 'Selection on cooperation: between organisms vs within them',
@@ -654,6 +654,12 @@ function bind() {
   $('#oZoomTo').onclick = () => { if (!selected || !selected.alive) return; cam.z = Math.max(cam.z, 4); follow = true; renderCard(); };
   $('#oZin').onclick = () => zoomAt(null, 1.5); $('#oZout').onclick = () => zoomAt(null, 1 / 1.5);
   $('#oZreset').onclick = () => { cam.z = 1; cam.x = W / 2; cam.y = H / 2; follow = false; renderCard(); };
+  if ($('#oSnap')) $('#oSnap').onclick = () => {
+    const a = document.createElement('a');
+    a.href = canvas.toDataURL('image/png');
+    a.download = `genesis-origins-s${seed}-t${sim.t}.png`;
+    a.click();
+  };
 
   // pan / zoom / pick
   let drag = null;

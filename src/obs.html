@@ -14,10 +14,17 @@
     </div>
   </div>
 
-  <section class="intro">
-    <p data-b18n-html="intro"></p>
-    <p class="note" id="bSource"></p>
-    <p class="note warn" id="bModelNotice"></p>
+  <section class="intro obs-intro">
+    <div>
+      <p data-b18n-html="intro"></p>
+      <p class="note" id="bSource"></p>
+      <p class="note warn" id="bModelNotice"></p>
+    </div>
+    <div class="obs-exports" role="group" aria-label="Export observatory data">
+      <button class="btn" id="bExpHist" type="button" disabled data-b18n="exp_hist">تصدير التاريخ CSV</button>
+      <button class="btn" id="bExpLaws" type="button" disabled data-b18n="exp_laws">تصدير القوانين CSV</button>
+      <button class="btn" id="bExpJSON" type="button" disabled data-b18n="exp_json">حزمة البيانات JSON</button>
+    </div>
   </section>
 
   <div class="obs-grid">
@@ -33,27 +40,49 @@
       <dl class="kv" id="bNow"></dl>
     </section>
     <section class="panel span2">
+      <h2><span data-b18n="eras_title">مقارنة الحقب</span><small data-b18n="eras_s"></small></h2>
+      <div class="obs-table-wrap" id="bEras"></div>
+    </section>
+    <section class="panel span2">
       <h2><span data-b18n="h_org">تعدد الخلايا عبر الزمن</span><small data-b18n="h_org_s"></small></h2>
-      <canvas class="chart" id="bOrg"></canvas>
+      <canvas class="chart obs-hoverable" id="bOrg"></canvas>
+      <div class="obs-readout" id="bOrgRead"></div>
       <div class="leg" id="bOrgLeg"></div>
     </section>
     <section class="panel">
       <h2><span data-b18n="h_genes">الجينات عبر الزمن</span></h2>
-      <canvas class="chart" id="bGenesC"></canvas>
+      <canvas class="chart obs-hoverable" id="bGenesC"></canvas>
+      <div class="obs-readout" id="bGenesRead"></div>
       <div class="leg" id="bGenesLeg"></div>
     </section>
     <section class="panel">
       <h2><span data-b18n="h_arms">سباق التسلح الطويل</span><small data-b18n="h_arms_s"></small></h2>
-      <canvas class="chart" id="bArms"></canvas>
+      <canvas class="chart obs-hoverable" id="bArms"></canvas>
+      <div class="obs-readout" id="bArmsRead"></div>
       <div class="leg" id="bArmsLeg"></div>
     </section>
     <section class="panel span2">
       <h2><span data-b18n="h_env">المناخ</span><small data-b18n="h_env_s"></small></h2>
-      <canvas class="chart" id="bEnv"></canvas>
+      <canvas class="chart obs-hoverable" id="bEnv"></canvas>
+      <div class="obs-readout" id="bEnvRead"></div>
       <div class="leg" id="bEnvLeg"></div>
     </section>
     <section class="panel span2">
-      <h2><span data-b18n="fossils">سجلّ الأحافير</span><small data-b18n="fossils_s"></small></h2>
+      <div class="obs-head-row">
+        <h2><span data-b18n="fossils">سجلّ الأحافير</span><small data-b18n="fossils_s"></small></h2>
+        <div class="seg obs-filter" id="bFossilFilter" role="group" aria-label="Fossil filter"></div>
+      </div>
+      <div class="fossil-detail" id="bFossilCard" hidden>
+        <div class="fossil-detail-canvas"><canvas id="bFossilBig"></canvas></div>
+        <div class="fossil-detail-info">
+          <div class="fossil-detail-head">
+            <h3 id="bFossilTitle"></h3>
+            <button class="btn" id="bFossilClose" type="button" data-b18n="close">إغلاق</button>
+          </div>
+          <dl class="kv" id="bFossilKv"></dl>
+          <div class="genes" id="bFossilGenes"></div>
+        </div>
+      </div>
       <div class="fossils" id="bFossils"></div>
     </section>
     <section class="panel span2">

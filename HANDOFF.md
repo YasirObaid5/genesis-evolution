@@ -4,18 +4,56 @@
 
 **Written:** 2026-10-12, by Claude (Anthropic), for the project owner (GitHub user `YasirObaid5`).
 
-**Updated:** 2026-10-12, by Codex, after implementing and checking the model-2 first batch. Read the dated handoff below before following the historical results or roadmap.
-
-**Original status at writing (historical, model 1):**
-- The site is live.
-- The perpetual world is running on GitHub Actions.
-- The laws observatory has initial evidence.
-
-**Published revision, 2026-10-12 — model 2.** This bounded first batch implements the four P0 engine corrections (symmetric gape macro-mutations, a prey-size capture window, zero/one predators at low N, mean-reverting climate), paired water-column experiments and a local notebook, and versioned observatory evidence that includes extinct predation runs. The prior scientific results are historical. This revision is now published and checked as recorded below; no long scientific replication of model 2 is claimed. Engineering checks use `npm test`; rebuild with `python build.py` (UTF-8). Snapshot continuation remains approximate. GRNs, lineage revival/museum and multitrait herd selection are not implemented in this batch.
+**Updated:** 2026-12-03, by Antigravity (Gemini), after verifying live Model-2 GitHub Actions / `perpetual-data` progress and implementing a local Observatory & site UX upgrade batch. Read the dated handoff below before following older status notes.
 
 ---
 
-## Latest handoff for Claude — 2026-10-12
+## Latest handoff — 2026-12-03
+
+**ما أُنجز محليًا (غير منشور بعد على GitHub/Vercel):**
+- **التحقق الفعلي من المستودع والبيانات الحية (2026-12-02 / 2026-12-03):**
+  - `main` على `YasirObaid5/genesis-evolution` عند `be2940e23d08c1d4ef9b7ccec7465a6d5498032f` (مطابق للمجلد المحلي قبل هذه الدفعة).
+  - `perpetual-world` أكمل **165** تشغيلًا ناجحًا على النموذج 2 (حتى `2026-12-02T03:30Z`): انتقل للنموذج 2 عند الخطوة `2,445,200` (الجيل `3,297.9`)، وبلغ `206,449,297` خطوة و`251,898.1` جيلًا خلويًا و`11,469,405` ساعة بيولوجية في الحقبة 2 دون انقراض منذ الانتقال للنموذج 2 (`maxSize: 55`, `maxSoma: 0.75`, `maxColonyGen: 163,826`, `maxBuoy: 0.88`).
+  - `laws-observatory` أكمل **51** تشغيلًا ناجحًا على **النموذج 2 / البروتوكول 2** (حتى `2026-12-01T18:47Z`)، بواقع **7,654 تجربة** حالية (`herdBreeder: 1640`, `herdInbreeding: 1640`, `bioconvection: 2187`, `predation: 1094`, `chimeras: 1093`) مع بقاء صفوف النموذج 1 مفصولة في `historicalCounts`:
+    - `heritability`: `k = 0.999 ± 0.002` (`n = 9,840`, `R² = 0.721`, `supported`).
+    - `breeder`: `k = 0.745 ± 0.011` (`n = 794`, `R² = 0.468`, `supported` ضمن قاعدة التسامح الحالية رغم أن الميل أقل بوضوح من 1).
+    - `genomic`: `k = 2.95 ± 0.05` (`n = 846`, `supported`).
+    - `inbreeding`: `k = 1.123 ± 0.006` (`n = 1,640`, `R² = 0.842`, `supported`، ما زال أعلى ~12% من `1/(2Ne)`؛ ضبط أثر روبرتسون ما زال معلقًا).
+    - `bioconvection`: العتبة `≈ 2.0M/mL` (`n = 2,187`, `supported`).
+    - `predation`: انتقال في `57%` مع المفترسات (`434/755`، صفر انقراض) مقابل `0%` بلا مفترسات (`0/339`, `supported`).
+    - `redqueen`: `434` انتقالًا، `254` انهيارًا (`59%`)، منها `193` انهيارًا (`76%`) سبقها عبور مرصود لفم المفترس (`gape / ⌀ = 2.89`، صفر انقراض، `supported`).
+    - `chimeras`: ارتباط `r = 0.8442` في الخيمرية (`n = 557`) مقابل `0.9336` في النسيلية (`n = 536`, `supported`).
+- **تطويرات الواجهة والمرصد المطبّقة محليًا في `C:\Users\alshi\Desktop\nto`:**
+  - `src/obs.html` و`src/obs-ui.js` و`src/template.html`:
+    - رسم مسارات أمثلة «الملكة الحمراء» الفعلية (`law.examples`) داخل بطاقة `redqueen` مع أزرار للتنقل بين الأمثلة وعلامة عبور الفم.
+    - تحسين رسوم التشتت (`lawScatter`) عند آلاف النقاط (ضبط شفافية وحجم النقطة حسب الكثافة) وإضافة **نطاق ثقة 95%** (`k ± 1.96·se`) في الرسم والتعليق.
+    - رسم خط عمودي مميز لحدّ التحول للنموذج 2 (`summary.modelChanges`) بجانب خطوط الحقب، مع **قراءة تفاعلية متزامنة عند التمرير/اللمس** عبر رسوم العالم الأبدي الأربعة.
+    - إضافة جدول **مقارنة الحقب** (`summarizeEras`) يستفيد من `summary` و`milestones` و`fossils` و`history` لحساب أجيال كل حقبة وإصداراتها بدقة رغم ترقيق `history.json`.
+    - تحويل **سجلّ الأحافير** إلى معرض تفاعلي مع تصفية (مختارات / الأكبر / الأحدث / حسب الحقبة) وبطاقة معاينة تفصيلية مكبّرة بالجينات الخمسة.
+    - إضافة تصدير بيانات المرصد: تاريخ العالم الأبدي **CSV**، ملخص القوانين **CSV**، وحزمة المرصد الكاملة **JSON**.
+    - إصلاح التفاف رابط المصدر (`#bSource`) لمنع التمرير الأفقي في `#obs` على عرض 390 بكسل.
+  - `src/column.html` و`src/column-ui.js` و`src/origins.html` و`src/origins-ui.js` و`src/ui.js` و`src/template.html`:
+    - إصلاح نص شاشة الانقراض في «عمود الماء» و«الأصول» (كانا يعرضان «انقرض القطيع» خطأً) برسائل ثنائية اللغة مخصصة لكل عالم.
+    - تحديث `<meta name="description">` ليعكس العوالم الثلاثة والمرصد.
+    - إضافة زر حفظ لقطة **PNG** لمشهد المحاكاة في العوالم الثلاثة (`#cSnap`, `#oSnap`, `#hSnap`).
+  - `tests/obs-helpers.test.cjs`: 5 اختبارات وحدات جديدة لتصدير CSV وتلخيص الحقب وتصفية الأحافير والبحث الثنائي في التاريخ.
+- **ما تم التحقق منه فعليًا (محليًا):**
+  - `node --check` ناجح لجميع الملفات المعدّلة.
+  - `python build.py` أنتج `index.html` (`365,206` بايت، UTF-8) بلا أي placeholders متبقية.
+  - `npm test` نجح بالكامل: **38 اختبارًا ناجحًا** (`0` فشل)، منها الاختبارات الـ 33 السابقة + 5 اختبارات جديدة.
+  - فحص فعلي في المتصفح على `http://127.0.0.1:8779` (العربية RTL والإنجليزية LTR، وعلى عرض `390 × 844`):
+    - **0 أخطاء Console/JS**.
+    - تحميل بيانات النموذج 2 الحية من `raw.githubusercontent.com`، وعمل جدول مقارنة الحقب، والتمرير على الرسوم، ومعرض الأحافير وتصفيته وبطاقته التفصيلية، ورسم مسارات الملكة الحمراء وتبديل أمثلتها، وتفعيل أزرار التصدير.
+    - **صفر تمرير أفقي** (`scrollWidth = 375px <= 390px`) على `#obs` و`#column` و`#origins` و`#herd` بالعربية (RTL) وعلى `#obs` و`#column` بالإنجليزية (LTR).
+- **ما لم يُنفَّذ بعد (معلّق):**
+  - **لم يُنفَّذ أي push أو نشر على GitHub أو Vercel** بانتظار موافقة المالك الصريحة.
+  - CI على GitHub Actions لتشغيل `npm test`.
+  - `LICENSE` و`CITATION.cff` (بانتظار قرار المالك حول الرخصة).
+  - ضبط أثر روبرتسون (ذراع اختيار عشوائي في `herdInbreeding`)، وتحليل حساسية معاملات النموذج 2، وGRN، وإحياء السلالات، والانتخاب متعدد الصفات في القطيع.
+
+---
+
+## Previous handoff for Claude — 2026-10-12
 
 **ما أنجزه Codex:** نُفذت الدفعة الأولى داخل المشروع الأصلي: تصحيح النموذج والمرصد، وإضافة مقارنة «ماذا لو؟» من البذرة نفسها، والتكرارات والرسوم، ودفتر محلي وتصدير CSV/JSON. لا تكرر هذه الأعمال على أنها مقترحات غير منفذة. النتائج العلمية القديمة تخص النموذج 1؛ اجتياز الاختبارات وتشغيل المقارنة لا يثبتان نتائج علمية للنموذج 2.
 

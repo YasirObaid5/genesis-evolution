@@ -19,7 +19,7 @@ const L = {
     c_ratio: 'مفترسات لكل 100 خلية', c_mut: 'معدل الطفرات لكل جين', c_clock: 'الساعة البيولوجية أسرع من الفيزيائية ×400',
     view: 'العرض', c_tracers: 'جسيمات تتبّع التيار', c_quiver: 'أسهم السرعة', c_color: 'التلوين',
     cb_lin: 'السلالة', cb_type: 'نوع الخلية (تكاثرية / جسدية)', cb_swim: 'قوة السباحة', cb_buoy: 'الطفو', cb_bond: 'متانة الرابطة',
-    c_reset: 'عمود جديد',
+    c_reset: 'عمود جديد', c_snap: 'لقطة PNG', c_extinctT: 'انقرضت الطحالب في العمود', c_extinctD: 'جرّب ضوءًا أو غذاءً أعلى، أو ضغط افتراس أقل.',
     ch_flow: 'الحمل الحيوي', ch_flow_s: 'سرعة الماء الرأسية (µm/s)', ch_rms: 'المتوسط التربيعي', ch_max: 'الأقصى',
     ch_prof: 'المقطع الرأسي الآن', ch_prof_s: 'الخلايا والضوء والغذاء حسب العمق', ch_uni: 'خلايا منفردة', ch_multi: 'داخل كائنات', ch_light: 'الضوء', ch_nut: 'الغذاء',
     ch_river: 'نهر الأشكال', ch_river_s: 'نسبة الخلايا حسب حجم الكائن', cls: ['خلية منفردة', '2–3', '4–15', '16–63', '64+'],
@@ -57,7 +57,7 @@ const L = {
     c_ratio: 'Predators per 100 cells', c_mut: 'Mutation rate per gene', c_clock: 'Biological clock runs ×400 faster than physics',
     view: 'View', c_tracers: 'Flow tracer particles', c_quiver: 'Velocity arrows', c_color: 'Colour by',
     cb_lin: 'Lineage', cb_type: 'Cell type (germ / soma)', cb_swim: 'Swimming force', cb_buoy: 'Buoyancy', cb_bond: 'Bond strength',
-    c_reset: 'New column',
+    c_reset: 'New column', c_snap: 'PNG snapshot', c_extinctT: 'The algae in the column went extinct', c_extinctD: 'Try stronger light or nutrients, or lower predation pressure.',
     ch_flow: 'Bioconvection', ch_flow_s: 'Vertical water speed (µm/s)', ch_rms: 'rms', ch_max: 'max',
     ch_prof: 'Vertical profile now', ch_prof_s: 'Cells, light and nutrient by depth', ch_uni: 'Single cells', ch_multi: 'In organisms', ch_light: 'Light', ch_nut: 'Nutrient',
     ch_river: 'River of forms', ch_river_s: 'Share of cells by organism size', cls: ['Single cell', '2–3', '4–15', '16–63', '64+'],
@@ -580,6 +580,12 @@ function bind() {
   $('#cZoomTo').onclick = () => { if (!selected || !selected.alive) return; cam.z = Math.max(cam.z, 8); follow = true; renderCard(); };
   $('#cZin').onclick = () => zoomAt(null, 1.6); $('#cZout').onclick = () => zoomAt(null, 1 / 1.6);
   $('#cZreset').onclick = () => { cam.z = 1; cam.x = LX / 2; cam.y = LZ / 2; follow = false; renderCard(); };
+  if ($('#cSnap')) $('#cSnap').onclick = () => {
+    const a = document.createElement('a');
+    a.href = canvas.toDataURL('image/png');
+    a.download = `genesis-column-s${seed}-t${sim.t}.png`;
+    a.click();
+  };
   let drag = null;
   canvas.addEventListener('pointerdown', (e) => { drag = { x: e.clientX, y: e.clientY, cx: cam.x, cy: cam.y, moved: false }; canvas.setPointerCapture(e.pointerId); });
   canvas.addEventListener('pointermove', (e) => {

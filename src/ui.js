@@ -14,7 +14,7 @@ const I18N = {
     title: 'جينيسيس', tagline: 'مختبر حيّ للتطور: من الخلية الأولى إلى برامج التربية.',
     w_obs: 'المرصد', w_obs_d: 'العالم الأبدي والقوانين', w_col: 'عمود الماء', w_col_d: 'فيزياء حقيقية وتعدد الخلايا', w_or: 'الأصول', w_or_d: 'نموذج مبسّط للانتقال', w_herd: 'القطيع', w_herd_d: 'الوراثة الكمية والتربية',
     year: 'السنة', season: 'الموسم', temp: 'الحرارة', gen: 'متوسط الجيل', pop: 'حجم القطيع',
-    pause: 'إيقاف مؤقت', play: 'تشغيل', hide: 'إخفاء',
+    pause: 'إيقاف مؤقت', play: 'تشغيل', hide: 'إخفاء', snap: 'لقطة PNG',
     intro: 'كل كائن هنا يحمل <b>جينومًا ثنائي الصيغة</b> من 48 موقعًا جينيًا لست صفات، و<b>دماغًا عصبيًا</b> يُورَّث ويتطوّر. الإناث تمرّ بـ<b>دورة شبق</b> وحمل وولادة، والجوع يوقف الشبق، والحرارة تخفض الخصوبة. لا شيء مكتوب مسبقًا: الانتخاب الطبيعي أو برنامجك التربوي هو ما يغيّر القطيع. المعادلات تُحسب من البيانات الحية، ويمكنك مقارنة المكافئ الوراثي المقدَّر من السجلات بالقيمة الحقيقية المعروفة من الجينوم.',
     program: 'برنامج التربية',
     m_nat: 'الطبيعة وحدها', m_nat_d: 'تزاوج حر، والبقاء للأصلح',
@@ -60,7 +60,7 @@ const I18N = {
     title: 'Genesis', tagline: 'A living laboratory of evolution, from the first cells to breeding programs.',
     w_obs: 'Observatory', w_obs_d: 'The perpetual world and the laws', w_col: 'Water column', w_col_d: 'Real physics and multicellularity', w_or: 'Origins', w_or_d: 'A simplified transition model', w_herd: 'Herd', w_herd_d: 'Quantitative genetics & breeding',
     year: 'Year', season: 'Season', temp: 'Temp', gen: 'Mean generation', pop: 'Herd size',
-    pause: 'Pause', play: 'Play', hide: 'Hide',
+    pause: 'Pause', play: 'Play', hide: 'Hide', snap: 'PNG snapshot',
     intro: 'Every creature carries a <b>diploid genome</b> of 48 loci across six traits and an inherited, evolving <b>neural brain</b>. Females go through an <b>estrous cycle</b>, pregnancy and calving; poor body condition stops cycling and heat stress lowers conception. Nothing is scripted: natural selection, or your breeding program, is what changes the herd. The equations are computed from live records, and you can compare the heritability estimated from records against the true value known from the genome.',
     program: 'Breeding program',
     m_nat: 'Nature alone', m_nat_d: 'Free mating, survival of the fittest',
@@ -650,6 +650,12 @@ function bind() {
     const rec = sim.records.get(id);
     if (rec) inspect(Object.assign({}, rec));
   });
+  if ($('#hSnap')) $('#hSnap').onclick = () => {
+    const a = document.createElement('a');
+    a.href = world.toDataURL('image/png');
+    a.download = `genesis-herd-s${seed}-y${Math.floor(sim.t / 365) + 1}.png`;
+    a.click();
+  };
   window.addEventListener('resize', () => drawCharts());
 }
 
