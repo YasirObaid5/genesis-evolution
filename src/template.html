@@ -250,6 +250,25 @@ body:not([data-world="herd"]) #world-herd, body:not([data-world="origins"]) #wor
 .pill.wait { border-color: var(--sand-3); color: var(--sand-2); }
 .ticker div.ms span { color: var(--sand); }
 @media (prefers-reduced-motion: reduce) { .preset, .btn, .fossil { transition: none; } }
+/* ---------- observatory motion ---------- */
+/* panels settle into place as they enter view (class added by JS only when IntersectionObserver exists) */
+.obs-motion .obs-grid > .panel { opacity: 0; transform: translateY(10px); transition: opacity .6s ease, transform .7s cubic-bezier(.2,.7,.2,1); }
+.obs-motion .obs-grid > .panel.seen { opacity: 1; transform: none; }
+/* the complexity ladder climbs rung by rung, from the first cell upward */
+.ladder li.rise { animation: rung-in .5s cubic-bezier(.2,.7,.2,1) both; animation-delay: calc(var(--i, 0) * 80ms + 150ms); }
+@keyframes rung-in { from { opacity: 0; transform: translateX(var(--rung-dx, -10px)); } to { opacity: 1; transform: none; } }
+[dir=rtl] .ladder li.rise { --rung-dx: 10px; }
+.ladder li.on.rise { animation-name: rung-in, rung-mark; animation-duration: .5s, 1.1s; }
+@keyframes rung-mark { 0%, 45% { border-inline-start-color: var(--line); } 100% { border-inline-start-color: var(--leaf); } }
+/* fossil tiles rise in when a new selection is shown */
+.fossil.rise { animation: tile-in .45s cubic-bezier(.2,.7,.2,1) both; animation-delay: calc(var(--i, 0) * 40ms); }
+@keyframes tile-in { from { opacity: 0; transform: translateY(6px) scale(.97); } to { opacity: 1; transform: none; } }
+.fossil-detail:not([hidden]) { animation: detail-in .35s ease both; }
+@keyframes detail-in { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) {
+  .obs-motion .obs-grid > .panel { opacity: 1; transform: none; transition: none; }
+  .ladder li.rise, .fossil.rise, .fossil-detail:not([hidden]) { animation: none; }
+}
 /*@@EXPERIMENT_CSS@@*/
 </style>
 

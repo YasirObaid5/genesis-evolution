@@ -292,6 +292,79 @@ let hoverPoint = null;
 let fossilMode = 'auto';
 let selectedFossil = null;
 let rqExampleIdx = 0;
+let fossilRiseNext = true;    // next fossil render is a new selection: let the tiles rise in
+let ladderRisen = false;      // the ladder climbs once, the first time real milestones arrive
+
+/* ---------------- motion ----------------
+   The observatory is a record of time, so its drawings replay that time once when they first
+   come into view: the perpetual-world curves trace forward through the generations, law evidence
+   accumulates point by point before the fit appears, a Red Queen run plays out to its crossing,
+   and fossil colonies turn slowly like specimens under a microscope. Every animation ends on the
+   exact drawing a static render gives. prefers-reduced-motion skips straight to that drawing. */
+const RM = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
+const calm = () => !!(RM && RM.matches);
+const easeOut = (x) => 1 - Math.pow(1 - x, 3);
+const progress = new Map();   // key → 0..1; absent means "not shown yet"
+const tokens = new Map();     // key → id of the run allowed to write progress
+function prog(key) { return calm() ? 1 : (progress.has(key) ? progress.get(key) : 0); }
+function stop(key) { tokens.set(key, (tokens.get(key) || 0) + 1); progress.set(key, 1); }
+function play(key, dur, draw, { restart = false } = {}) {
+  if (calm()) { progress.set(key, 1); draw(); return; }
+  const busy = progress.has(key) && progress.get(key) < 1;
+  if (!restart && (busy || progress.get(key) === 1)) { draw(); return; }
+  const tok = (tokens.get(key) || 0) + 1; tokens.set(key, tok);
+  progress.set(key, 0);
+  const t0 = performance.now();
+  const tick = (now) => {
+    if (tokens.get(key) !== tok) return;
+    const x = Math.min(1, (now - t0) / dur);
+    progress.set(key, easeOut(x)); draw();
+    if (x < 1) requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
+}
+// run a callback the first time an element is actually on screen (a hidden world tab is not)
+const seenFns = new WeakMap();
+const seenIO = ('IntersectionObserver' in window) ? new IntersectionObserver((entries) => {
+  for (const e of entries) {
+    if (!e.isIntersecting) continue;
+    seenIO.unobserve(e.target);
+    const fn = seenFns.get(e.target); seenFns.delete(e.target);
+    if (fn) fn();
+  }
+}, { threshold: 0.3 }) : null;
+const armed = new Map();      // key → element waiting to be seen
+function arm(key, el, dur, draw) {
+  if (!el || progress.has(key)) return;
+  const prev = armed.get(key);
+  if (prev === el) return;
+  if (prev && seenIO) { seenIO.unobserve(prev); seenFns.delete(prev); }
+  armed.set(key, el);
+  const go = () => { armed.delete(key); play(key, dur, draw); };
+  if (!seenIO || calm()) { go(); return; }
+  seenFns.set(el, go); seenIO.observe(el);
+}
+// numbers that move from their previous value to the new one (from zero on first view)
+function countTo(el, to, fmt) {
+  if (!el) return;
+  const prev = Number(el.dataset.v);
+  const key = 'count:' + el.id;
+  // no data yet: cancel any count but leave the key unplayed, so the first real value still counts up
+  if (!isFinite(to)) { tokens.set(key, (tokens.get(key) || 0) + 1); progress.delete(key); delete el.dataset.v; el.textContent = '—'; return; }
+  el.dataset.v = to;
+  const from = isFinite(prev) ? prev : 0;
+  const draw = () => { el.textContent = fmt(from + (to - from) * prog(key)); };
+  if (calm() || (isFinite(prev) && prev === to)) { stop(key); el.textContent = fmt(to); return; }
+  if (!isFinite(prev)) { draw(); arm(key, el, 1300, draw); } else play(key, 1300, draw, { restart: true });
+}
+// panels settle in as they enter view
+const panelIO = (seenIO && !calm()) ? new IntersectionObserver((entries) => {
+  for (const e of entries) if (e.isIntersecting) { e.target.classList.add('seen'); panelIO.unobserve(e.target); }
+}, { threshold: 0.06 }) : null;
+if (panelIO) {
+  $('#world-obs').classList.add('obs-motion');
+  $$('#world-obs .obs-grid > .panel').forEach(p => panelIO.observe(p));
+}
 
 async function fetchJSON(base, f) { const r = await fetch(base + f, { cache: 'no-store' }); if (!r.ok) throw new Error(r.status); return r.json(); }
 async function load() {
@@ -352,11 +425,13 @@ function fit(c) {
   if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
   const ctx = c.getContext('2d'); ctx.setTransform(d, 0, 0, d, 0, 0); return { ctx, w: r.width, h: r.height };
 }
-function chart(c, series, { ymin, ymax, fmt = (v) => v, ticks }) {
+function chart(c, series, { ymin, ymax, fmt = (v) => v, ticks }, p = 1) {
   const { ctx, w, h } = fit(c); ctx.clearRect(0, 0, w, h);
   const H = D.history, pad = CHART_PAD;
   if (H.length < 2) { ctx.fillStyle = css('--sand-3'); ctx.font = '12px ' + css('--body'); ctx.textAlign = 'center'; ctx.fillText(t('nodata'), w / 2, h / 2); return; }
   const xmin = H[0].g, xmax = H[H.length - 1].g || 1;
+  // while replaying, history is drawn only up to the generation the sweep has reached
+  const xcut = p >= 1 ? Infinity : xmin + p * (xmax - xmin);
   const X = (v) => pad.l + (v - xmin) / (xmax - xmin || 1) * (w - pad.l - pad.r);
   const Y = (v) => pad.t + (1 - (v - ymin) / (ymax - ymin)) * (h - pad.t - pad.b);
   ctx.direction = 'ltr'; ctx.font = '10px ' + css('--mono'); ctx.strokeStyle = css('--line'); ctx.fillStyle = css('--sand-3'); ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
@@ -367,7 +442,7 @@ function chart(c, series, { ymin, ymax, fmt = (v) => v, ticks }) {
   for (let v = Math.ceil(xmin / step) * step; v <= xmax; v += step) ctx.fillText(v >= 1000 ? (v / 1000) + 'k' : v, X(v), h - pad.b + 4);
   // era boundaries
   ctx.strokeStyle = css('--heat'); ctx.setLineDash([3, 3]);
-  for (let i = 1; i < H.length; i++) if (H[i].era !== H[i - 1].era) {
+  for (let i = 1; i < H.length; i++) if (H[i].era !== H[i - 1].era && H[i].g <= xcut) {
     const x = X(H[i].g);
     ctx.beginPath(); ctx.moveTo(x, pad.t); ctx.lineTo(x, h - pad.b); ctx.stroke();
     ctx.fillStyle = css('--heat'); ctx.textAlign = 'left'; ctx.textBaseline = 'top';
@@ -377,7 +452,7 @@ function chart(c, series, { ymin, ymax, fmt = (v) => v, ticks }) {
   const changes = (D.summary && Array.isArray(D.summary.modelChanges)) ? D.summary.modelChanges : [];
   ctx.strokeStyle = css('--saffron'); ctx.setLineDash([5, 3]);
   for (const ch of changes) {
-    if (!isFinite(ch.generations) || ch.generations < xmin || ch.generations > xmax) continue;
+    if (!isFinite(ch.generations) || ch.generations < xmin || ch.generations > xmax || ch.generations > xcut) continue;
     const x = X(ch.generations);
     ctx.beginPath(); ctx.moveTo(x, pad.t); ctx.lineTo(x, h - pad.b); ctx.stroke();
     ctx.fillStyle = css('--saffron'); ctx.textAlign = 'left'; ctx.textBaseline = 'top';
@@ -386,10 +461,16 @@ function chart(c, series, { ymin, ymax, fmt = (v) => v, ticks }) {
   ctx.setLineDash([]);
   for (const s of series) {
     ctx.strokeStyle = s.color; ctx.lineWidth = s.width || 1.7; ctx.globalAlpha = s.alpha || 1;
-    ctx.beginPath(); let st = false;
-    for (const r of H) { const v = s.f(r); if (v === null || !isFinite(v)) { st = false; continue; } const x = X(r.g), y = Y(Math.min(ymax, Math.max(ymin, v))); st ? ctx.lineTo(x, y) : ctx.moveTo(x, y); st = true; }
+    ctx.beginPath(); let st = false, lastX = X(xmin), tip = null;
+    for (const r of H) { if (r.g > xcut) break; const v = s.f(r); if (v === null || !isFinite(v)) { st = false; continue; } const x = X(r.g), y = Y(Math.min(ymax, Math.max(ymin, v))); st ? ctx.lineTo(x, y) : ctx.moveTo(x, y); st = true; lastX = x; tip = [x, y]; }
     ctx.stroke(); ctx.globalAlpha = 1;
-    if (s.fill) { ctx.lineTo(X(H[H.length - 1].g), Y(ymin)); ctx.lineTo(X(H[0].g), Y(ymin)); ctx.closePath(); ctx.fillStyle = s.color; ctx.globalAlpha = 0.12; ctx.fill(); ctx.globalAlpha = 1; }
+    if (s.fill) { ctx.lineTo(lastX, Y(ymin)); ctx.lineTo(X(H[0].g), Y(ymin)); ctx.closePath(); ctx.fillStyle = s.color; ctx.globalAlpha = 0.12; ctx.fill(); ctx.globalAlpha = 1; }
+    if (p < 1 && tip && !s.alpha) { ctx.fillStyle = s.color; ctx.beginPath(); ctx.arc(tip[0], tip[1], 2.6, 0, 6.2832); ctx.fill(); }
+  }
+  if (p < 1) {
+    const sx = X(Math.min(xcut, xmax));
+    ctx.strokeStyle = 'rgba(235,223,196,0.22)'; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(sx, pad.t); ctx.lineTo(sx, h - pad.b); ctx.stroke();
   }
   // interactive hover crosshair
   if (hoverPoint && isFinite(hoverPoint.g)) {
@@ -426,25 +507,37 @@ function updateReadouts() {
   $('#bEnvRead').innerHTML = `${head} — ${t('l_L')} <bdi dir="ltr" class="mono">${fmtNum(env.L, 2)}</bdi> · ${t('l_N')} <bdi dir="ltr" class="mono">${fmtNum(env.N, 2)}</bdi> · ${t('l_P')} <bdi dir="ltr" class="mono">${fmtNum(env.P, 2)}</bdi>${env.S ? ` · ${t('l_S')}` : ''}`;
 }
 
+const CHART_IDS = ['bOrg', 'bGenesC', 'bArms', 'bEnv'];
+function drawChart(id) {
+  const c = $('#' + id), p = prog('chart:' + id);
+  if (!c) return;
+  if (id === 'bOrg') {
+    let mx = 4; for (const r of D.history) mx = Math.max(mx, r.mx);
+    chart(c, [
+      { f: r => r.inG * Math.log2(mx + 1), color: '#86c95e', width: 2.2, fill: true },
+      { f: r => Math.log2(r.ms + 1), color: '#f0c04a', width: 1.6 },
+      { f: r => Math.log2(r.mx + 1), color: '#f0c04a', width: 1, alpha: 0.45 },
+    ], { ymin: 0, ymax: Math.log2(mx + 1), ticks: [0, 1, 2, 3, 4, 5, 6, 7, 8].filter(v => v <= Math.log2(mx + 1)), fmt: v => Math.round(2 ** v - 1) }, p);
+  } else if (id === 'bGenesC') {
+    chart(c, [0, 1, 2, 3, 4].map(k => ({ f: r => r.mg[k] / GENE_SCALE[k], color: GC[k], width: k === 0 ? 2.2 : 1.5 })), { ymin: 0, ymax: 1, ticks: [0, 0.5, 1], fmt: v => v.toFixed(1) }, p);
+  } else if (id === 'bArms') {
+    let am = 20; for (const r of D.history) am = Math.max(am, r.gape || 0, diam(r.mx) * 0.7);
+    chart(c, [
+      { f: r => diam(r.ms), color: '#86c95e', width: 2 },
+      { f: r => (r.preds ? r.gape : null), color: '#ff7aa8', width: 2 },
+    ], { ymin: 0, ymax: Math.ceil(am / 10) * 10, ticks: [0, Math.ceil(am / 20) * 10, Math.ceil(am / 10) * 10], fmt: v => v }, p);
+  } else if (id === 'bEnv') {
+    chart(c, [
+      { f: r => r.env && r.env.L, color: '#f0c04a', width: 1.8 },
+      { f: r => r.env && r.env.N, color: '#7ad8ff', width: 1.8 },
+      { f: r => r.env && r.env.P / 5, color: '#ff7aa8', width: 1.4 },
+      { f: r => r.env && r.env.S * 1.5, color: '#9a7a52', width: 1, alpha: 0.7 },
+    ], { ymin: 0, ymax: 1.6, ticks: [0, 0.5, 1, 1.5], fmt: v => v.toFixed(1) }, p);
+  }
+}
 function drawCharts() {
-  let mx = 4; for (const r of D.history) mx = Math.max(mx, r.mx);
-  chart($('#bOrg'), [
-    { f: r => r.inG * Math.log2(mx + 1), color: '#86c95e', width: 2.2, fill: true },
-    { f: r => Math.log2(r.ms + 1), color: '#f0c04a', width: 1.6 },
-    { f: r => Math.log2(r.mx + 1), color: '#f0c04a', width: 1, alpha: 0.45 },
-  ], { ymin: 0, ymax: Math.log2(mx + 1), ticks: [0, 1, 2, 3, 4, 5, 6, 7, 8].filter(v => v <= Math.log2(mx + 1)), fmt: v => Math.round(2 ** v - 1) });
-  chart($('#bGenesC'), [0, 1, 2, 3, 4].map(k => ({ f: r => r.mg[k] / GENE_SCALE[k], color: GC[k], width: k === 0 ? 2.2 : 1.5 })), { ymin: 0, ymax: 1, ticks: [0, 0.5, 1], fmt: v => v.toFixed(1) });
-  let am = 20; for (const r of D.history) am = Math.max(am, r.gape || 0, diam(r.mx) * 0.7);
-  chart($('#bArms'), [
-    { f: r => diam(r.ms), color: '#86c95e', width: 2 },
-    { f: r => (r.preds ? r.gape : null), color: '#ff7aa8', width: 2 },
-  ], { ymin: 0, ymax: Math.ceil(am / 10) * 10, ticks: [0, Math.ceil(am / 20) * 10, Math.ceil(am / 10) * 10], fmt: v => v });
-  chart($('#bEnv'), [
-    { f: r => r.env && r.env.L, color: '#f0c04a', width: 1.8 },
-    { f: r => r.env && r.env.N, color: '#7ad8ff', width: 1.8 },
-    { f: r => r.env && r.env.P / 5, color: '#ff7aa8', width: 1.4 },
-    { f: r => r.env && r.env.S * 1.5, color: '#9a7a52', width: 1, alpha: 0.7 },
-  ], { ymin: 0, ymax: 1.6, ticks: [0, 0.5, 1, 1.5], fmt: v => v.toFixed(1) });
+  CHART_IDS.forEach(drawChart);
+  if (D.history.length >= 2) CHART_IDS.forEach((id, i) => arm('chart:' + id, $('#' + id), 1900 + i * 150, () => drawChart(id)));
   const hasChanges = D.summary && Array.isArray(D.summary.modelChanges) && D.summary.modelChanges.length > 0;
   const markLeg = `<span><i style="background:var(--heat)"></i> ${t('mark_era')}</span>` + (hasChanges ? `<span><i style="background:var(--saffron)"></i> ${t('mark_model')}</span>` : '');
   $('#bOrgLeg').innerHTML = `<span><i style="background:#86c95e"></i> ${t('l_inG')}</span><span><i style="background:#f0c04a"></i> ${t('l_ms')}</span><span><i style="background:#f0c04a;opacity:.45"></i> ${t('l_mx')}</span>${markLeg}`;
@@ -483,17 +576,62 @@ function renderEras() {
 }
 
 /* ---------------- fossils ---------------- */
-function drawFossil(cv, f) {
+// Each specimen turns at its own slow rate (a colony this size rolls as it swims); the rotation is
+// presentation only, the shape and bonds are exactly as recorded.
+function fossilSpin(f, seconds) {
+  let hsh = 2166136261;
+  for (const ch of `${f.id}|${f.wall}|${f.n}`) hsh = Math.imul(hsh ^ ch.charCodeAt(0), 16777619);
+  hsh >>>= 0;
+  const phase = (hsh % 6283) / 1000;
+  if (calm()) return phase;
+  const dir = (hsh & 1) ? 1 : -1, rate = 0.09 + ((hsh >>> 3) % 7) * 0.018;   // rad/s → one turn per 35–70 s
+  return phase + dir * rate * seconds;
+}
+// grow < 1 shows only the first cells of the bond tree (every recorded cell bonds to an earlier one)
+function drawFossil(cv, f, angle = 0, grow = 1) {
   const { ctx, w, h } = fit(cv);
   ctx.fillStyle = '#041016'; ctx.fillRect(0, 0, w, h);
   let mr = 10; for (const [x, z] of f.cells) mr = Math.max(mr, Math.hypot(x, z) + 8);
   const s = Math.min(w, h) / (2 * mr) * 0.9, ox = w / 2, oy = h / 2;
+  const ca = Math.cos(angle), sa = Math.sin(angle);
+  const P = (c) => [ox + (c[0] * ca - c[1] * sa) * s, oy + (c[0] * sa + c[1] * ca) * s];
+  const shown = grow >= 1 ? f.cells.length : Math.max(1, Math.ceil(grow * f.cells.length));
   ctx.strokeStyle = 'rgba(225,245,230,0.55)'; ctx.lineWidth = Math.max(0.8, s * 0.6); ctx.beginPath();
-  for (const [i, j] of f.bonds || []) { const a = f.cells[i], b = f.cells[j]; if (!a || !b) continue; ctx.moveTo(ox + a[0] * s, oy + a[1] * s); ctx.lineTo(ox + b[0] * s, oy + b[1] * s); }
+  for (const [i, j] of f.bonds || []) { if (i >= shown || j >= shown) continue; const a = f.cells[i], b = f.cells[j]; if (!a || !b) continue; const [ax, ay] = P(a), [bx, by] = P(b); ctx.moveTo(ax, ay); ctx.lineTo(bx, by); }
   ctx.stroke();
   const cr = Math.max(1.5, 5 * s * 0.95);
-  for (const [x, z, so] of f.cells) { ctx.fillStyle = so ? '#ffc06e' : `hsl(${f.hue},70%,62%)`; ctx.beginPath(); ctx.arc(ox + x * s, oy + z * s, cr, 0, 6.2832); ctx.fill(); }
+  for (let k = 0; k < shown; k++) {
+    const c = f.cells[k], [x, y] = P(c);
+    // the newest cell of a growing specimen swells into place
+    const r = (grow < 1 && k === shown - 1) ? cr * (0.45 + 0.55 * ((grow * f.cells.length) % 1 || 1)) : cr;
+    ctx.fillStyle = c[2] ? '#ffc06e' : `hsl(${f.hue},70%,62%)`; ctx.beginPath(); ctx.arc(x, y, r, 0, 6.2832); ctx.fill();
+  }
 }
+// one animation loop for every specimen currently on screen
+const liveFossils = new Set();
+let fossilLoopOn = false, fossilLast = 0;
+const fossilIO = ('IntersectionObserver' in window) ? new IntersectionObserver((entries) => {
+  for (const e of entries) e.isIntersecting ? liveFossils.add(e.target) : liveFossils.delete(e.target);
+  startFossilLoop();
+}, { rootMargin: '60px' }) : null;
+function fossilFrame(now) {
+  if (calm() || document.hidden || document.body.dataset.world !== 'obs' || !liveFossils.size) { fossilLoopOn = false; return; }
+  if (now - fossilLast >= 33) {
+    fossilLast = now;
+    for (const cv of liveFossils) {
+      if (!cv.isConnected) { liveFossils.delete(cv); fossilIO.unobserve(cv); continue; }
+      if (cv._fossil) drawFossil(cv, cv._fossil, fossilSpin(cv._fossil, now / 1000), cv.id === 'bFossilBig' ? prog('fossil') : 1);
+    }
+  }
+  requestAnimationFrame(fossilFrame);
+}
+function startFossilLoop() { if (!fossilLoopOn && !calm() && fossilIO) { fossilLoopOn = true; requestAnimationFrame(fossilFrame); } }
+function showFossil(cv, f) {
+  cv._fossil = f;
+  drawFossil(cv, f, fossilSpin(f, performance.now() / 1000), cv.id === 'bFossilBig' ? prog('fossil') : 1);
+  if (fossilIO) fossilIO.observe(cv);
+}
+document.addEventListener('visibilitychange', startFossilLoop);
 
 function renderFossilDetail() {
   const card = $('#bFossilCard');
@@ -517,7 +655,7 @@ function renderFossilDetail() {
     const pct = Math.min(100, Math.max(0, Math.round(val / GENE_SCALE[i] * 100)));
     return `<div class="gene"><span>${t(k)}</span><i><b style="width:${pct}%;background:${GC[i]}"></b></i><em class="mono">${val.toFixed(2)}</em></div>`;
   }).join('');
-  drawFossil($('#bFossilBig'), f);
+  showFossil($('#bFossilBig'), f);
 }
 
 function renderFossils() {
@@ -541,18 +679,24 @@ function renderFossils() {
     fbar.innerHTML = opts.map(o => `<button type="button" data-fm="${o.id}" class="${o.id === fossilMode ? 'on' : ''}">${esc(o.label)}</button>`).join('');
   }
   const show = filterFossils(D.fossils, fossilMode);
+  // tiles rise in only when the selection is new (first data, or a filter change), not on every redraw
+  const rise = fossilRiseNext && !calm();
+  fossilRiseNext = false;
   box.innerHTML = show.map((f, i) => {
     const active = selectedFossil === f ? ' on' : '';
     const mv = f.modelVersion ? `M${esc(f.modelVersion)}` : 'M1';
-    return `<button type="button" class="fossil${active}" data-fi="${i}"><canvas data-f="${i}"></canvas><span class="fossil-cap"><b class="mono">${f.n} ${t('cells')}</b><span>${t('era')} ${f.era} · ${t('gen')} ${Math.round(f.gens)} · ${mv}</span><span>${new Date(f.wall).toLocaleDateString(lang() === 'ar' ? 'ar' : 'en')}</span></span></button>`;
+    return `<button type="button" class="fossil${active}${rise ? ' rise' : ''}" style="--i:${Math.min(i, 16)}" data-fi="${i}"><canvas data-f="${i}"></canvas><span class="fossil-cap"><b class="mono">${f.n} ${t('cells')}</b><span>${t('era')} ${f.era} · ${t('gen')} ${Math.round(f.gens)} · ${mv}</span><span>${new Date(f.wall).toLocaleDateString(lang() === 'ar' ? 'ar' : 'en')}</span></span></button>`;
   }).join('');
-  box.querySelectorAll('canvas').forEach(cv => drawFossil(cv, show[+cv.dataset.f]));
+  box.querySelectorAll('canvas').forEach(cv => showFossil(cv, show[+cv.dataset.f]));
   box.querySelectorAll('button.fossil').forEach(btn => {
     btn.onclick = () => {
       const f = show[+btn.dataset.fi];
       selectedFossil = (selectedFossil === f) ? null : f;
       box.querySelectorAll('button.fossil').forEach(b => b.classList.toggle('on', show[+b.dataset.fi] === selectedFossil));
+      // the opened specimen assembles along its bond tree, then keeps turning
+      if (selectedFossil) play('fossil', Math.min(2200, 500 + 60 * selectedFossil.cells.length), () => {}, { restart: true });
       renderFossilDetail();
+      startFossilLoop();
     };
   });
   renderFossilDetail();
@@ -563,9 +707,11 @@ function renderLadder() {
   const reached = new Map();
   for (const m of D.milestones) if (m.key.startsWith('ms_') && !reached.has(m.key)) reached.set(m.key, m);
   const rungs = ['single', 'ms_plumes', 'ms_first8', 'ms_half', 'ms_32', 'ms_soma', 'ms_float', 'ms_majority', 'ms_gape'];
-  let html = rungs.map(k => {
+  const rise = !ladderRisen && !!D.summary && !calm();
+  if (D.summary) ladderRisen = true;
+  let html = rungs.map((k, i) => {
     const m = k === 'single' ? (D.summary ? { gens: 0, wall: D.summary.started } : null) : reached.get(k);
-    return `<li class="${m ? 'on' : ''}"><span>${t('rung_' + k)}</span><em class="mono">${m ? (t('gen') + ' ' + Math.round(m.gens) + ' · ' + new Date(m.wall).toLocaleDateString(lang() === 'ar' ? 'ar' : 'en')) : '—'}</em></li>`;
+    return `<li class="${m ? 'on' : ''}${rise ? ' rise' : ''}" style="--i:${i}"><span>${t('rung_' + k)}</span><em class="mono">${m ? (t('gen') + ' ' + Math.round(m.gens) + ' · ' + new Date(m.wall).toLocaleDateString(lang() === 'ar' ? 'ar' : 'en')) : '—'}</em></li>`;
   }).join('');
   html += `<li class="ceiling"><span>${t('ladder_ceiling')}</span></li>`;
   html += ['types', 'dev', 'nerve', 'brain', 'human'].map(k => `<li class="locked"><span>${t('rung_' + k)}</span><em>${t('ceiling_note')}</em></li>`).join('');
@@ -593,10 +739,11 @@ function renderRecords() {
 function renderStatus() {
   const S = D.summary;
   $('#bSince').textContent = S ? ago(S.started) : '—';
-  $('#bGens').textContent = S ? Math.round(S.generations).toLocaleString('en') : '—';
+  // the clock counts up to the world's age, and on each refresh from the old value to the new one
+  countTo($('#bGens'), S ? Math.round(S.generations) : NaN, v => Math.round(v).toLocaleString('en'));
   $('#bBio').textContent = S ? bioTime(S.biologicalHours) : '—';
   $('#bEra').textContent = S ? S.era : '—';
-  $('#bRuns').textContent = S ? S.runs : '—';
+  countTo($('#bRuns'), S ? Number(S.runs) : NaN, v => String(Math.round(v)));
   $('#bUpd').textContent = S ? ago(S.updated) : '—';
   $('#bSource').textContent = D.source ? `${t('loaded')}: ${D.source}` : t('nodata');
   $('#bWatch').disabled = !D.source;
@@ -614,13 +761,16 @@ function renderMs() {
 }
 
 /* ---------------- laws ---------------- */
-function lawScatter(cv, law) {
+// p < 1 replays the evidence: points appear in the order the observatory stored them, then the fit
+function lawScatter(cv, law, p = 1) {
   const { ctx, w, h } = fit(cv); ctx.clearRect(0, 0, w, h);
-  const pts = law.pts || []; const pad = { l: 34, r: 10, t: 8, b: 20 };
+  const all = law.pts || []; const pad = { l: 34, r: 10, t: 8, b: 20 };
+  const pts = p >= 1 ? all : all.slice(0, Math.ceil(Math.min(1, p / 0.75) * all.length));
+  const fitAlpha = p >= 1 ? 1 : Math.max(0, (p - 0.6) / 0.4);
   ctx.direction = 'ltr'; ctx.font = '10px ' + css('--mono');
   if (law.id === 'bioconvection') {
-    if (!pts.length) return;
-    const xs = pts.map(p => p[0]), ys = pts.map(p => p[1]);
+    if (!all.length) return;
+    const xs = all.map(p => p[0]), ys = all.map(p => p[1]);
     const xmax = Math.max(...xs) * 1.05, ymax = Math.max(15, Math.max(...ys) * 1.1);
     const X = (v) => pad.l + v / xmax * (w - pad.l - pad.r), Y = (v) => pad.t + (1 - v / ymax) * (h - pad.t - pad.b);
     ctx.strokeStyle = css('--line'); ctx.fillStyle = css('--sand-3'); ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
@@ -629,25 +779,32 @@ function lawScatter(cv, law) {
     for (const v of [0, xmax / 2, xmax]) ctx.fillText((v / 1e6).toFixed(1) + 'M/mL', X(v), h - pad.b + 4);
     ctx.strokeStyle = '#7ad8ff'; ctx.lineWidth = 2; ctx.beginPath(); pts.forEach((p, i) => i ? ctx.lineTo(X(p[0]), Y(p[1])) : ctx.moveTo(X(p[0]), Y(p[1]))); ctx.stroke();
     ctx.fillStyle = '#7ad8ff'; for (const p of pts) { ctx.beginPath(); ctx.arc(X(p[0]), Y(p[1]), 3, 0, 6.2832); ctx.fill(); }
-    if (law.threshold) { ctx.strokeStyle = css('--saffron'); ctx.setLineDash([4, 3]); ctx.beginPath(); ctx.moveTo(X(law.threshold), pad.t); ctx.lineTo(X(law.threshold), h - pad.b); ctx.stroke(); ctx.setLineDash([]); }
+    if (law.threshold && fitAlpha > 0) { ctx.globalAlpha = fitAlpha; ctx.strokeStyle = css('--saffron'); ctx.setLineDash([4, 3]); ctx.beginPath(); ctx.moveTo(X(law.threshold), pad.t); ctx.lineTo(X(law.threshold), h - pad.b); ctx.stroke(); ctx.setLineDash([]); ctx.globalAlpha = 1; }
     return;
   }
-  if (!pts.length) { ctx.fillStyle = css('--sand-3'); ctx.textAlign = 'center'; ctx.fillText('…', w / 2, h / 2); return; }
-  let mx = 0; for (const [x, y] of pts) mx = Math.max(mx, Math.abs(x), Math.abs(y));
+  if (!all.length) { ctx.fillStyle = css('--sand-3'); ctx.textAlign = 'center'; ctx.fillText('…', w / 2, h / 2); return; }
+  // axes come from all the evidence so they stay still while the points arrive
+  let mx = 0; for (const [x, y] of all) mx = Math.max(mx, Math.abs(x), Math.abs(y));
   mx = mx * 1.1 || 1;
-  let mn = 0; for (const [x, y] of pts) mn = Math.min(mn, x, y); mn = mn < 0 ? mn * 1.1 : 0;
+  let mn = 0; for (const [x, y] of all) mn = Math.min(mn, x, y); mn = mn < 0 ? mn * 1.1 : 0;
   const X = (v) => pad.l + (v - mn) / (mx - mn) * (w - pad.l - pad.r), Y = (v) => pad.t + (1 - (v - mn) / (mx - mn)) * (h - pad.t - pad.b);
   ctx.strokeStyle = css('--line'); ctx.fillStyle = css('--sand-3'); ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
   for (const v of [mn, (mn + mx) / 2, mx]) { ctx.beginPath(); ctx.moveTo(pad.l, Y(v)); ctx.lineTo(w - pad.r, Y(v)); ctx.stroke(); ctx.fillText(v.toFixed(mx < 0.1 ? 3 : 2), pad.l - 4, Y(v)); }
   // adaptive density styling so thousands of points remain readable
-  const alpha = pts.length > 300 ? Math.max(0.08, Math.min(0.42, 12 / Math.sqrt(pts.length))) : 0.72;
-  const rad = pts.length > 1000 ? 1.4 : pts.length > 250 ? 1.8 : 2.5;
+  const alpha = all.length > 300 ? Math.max(0.08, Math.min(0.42, 12 / Math.sqrt(all.length))) : 0.72;
+  const rad = all.length > 1000 ? 1.4 : all.length > 250 ? 1.8 : 2.5;
   ctx.fillStyle = `rgba(122,216,255,${alpha.toFixed(2)})`;
   for (const [x, y] of pts) { ctx.beginPath(); ctx.arc(X(x), Y(y), rad, 0, 6.2832); ctx.fill(); }
+  // the newest points of a replay land a little brighter
+  if (p < 1 && pts.length) {
+    ctx.fillStyle = 'rgba(122,216,255,0.9)';
+    for (const [x, y] of pts.slice(-Math.max(1, Math.ceil(all.length * 0.02)))) { ctx.beginPath(); ctx.arc(X(x), Y(y), rad + 0.8, 0, 6.2832); ctx.fill(); }
+  }
   // theory: y = x
   ctx.strokeStyle = css('--sand-2'); ctx.lineWidth = 1.2; ctx.setLineDash([5, 4]); ctx.beginPath(); ctx.moveTo(X(mn), Y(mn)); ctx.lineTo(X(mx), Y(mx)); ctx.stroke(); ctx.setLineDash([]);
   // 95% confidence band around fit line
-  if (law.fit && isFinite(law.fit.k)) {
+  if (law.fit && isFinite(law.fit.k) && fitAlpha > 0) {
+    ctx.globalAlpha = fitAlpha;
     const k = law.fit.k, se = law.fit.se || 0;
     const clampY = (val) => Y(Math.min(mx, Math.max(mn, val)));
     if (se > 0) {
@@ -661,17 +818,22 @@ function lawScatter(cv, law) {
       ctx.closePath(); ctx.fill();
     }
     ctx.strokeStyle = css('--saffron'); ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(X(mn), clampY(mn * k)); ctx.lineTo(X(mx), clampY(mx * k)); ctx.stroke();
+    ctx.globalAlpha = 1;
   }
   if (law.axes) { ctx.fillStyle = css('--sand-2'); ctx.textAlign = 'center'; ctx.textBaseline = 'bottom'; ctx.fillText(law.axes[0] + ' →', (pad.l + w) / 2, h); }
 }
 
-function drawRedQueenExample(cv, tr) {
+// p < 1 plays the run forward in time up to a moving cursor
+function drawRedQueenExample(cv, all, p = 1) {
   const { ctx, w, h } = fit(cv); ctx.clearRect(0, 0, w, h);
-  if (!Array.isArray(tr) || tr.length < 2) return;
+  if (!Array.isArray(all) || all.length < 2) return;
   const pad = { l: 34, r: 28, t: 10, b: 18 };
-  const tmax = tr[tr.length - 1][0] || 1;
+  const tmax = all[all.length - 1][0] || 1;
+  const tcut = p >= 1 ? Infinity : p * tmax;
+  let tr = all.filter(r => r[0] <= tcut);
+  if (tr.length < 1) tr = [all[0]];
   let umax = 25;
-  for (const r of tr) umax = Math.max(umax, r[3] || 0, r[4] || 0);
+  for (const r of all) umax = Math.max(umax, r[3] || 0, r[4] || 0);
   umax = Math.ceil(umax / 10) * 10;
   const X = (v) => pad.l + (v / tmax) * (w - pad.l - pad.r);
   const Yu = (v) => pad.t + (1 - v / umax) * (h - pad.t - pad.b);
@@ -708,6 +870,18 @@ function drawRedQueenExample(cv, tr) {
     ctx.beginPath(); ctx.moveTo(cx, pad.t); ctx.lineTo(cx, h - pad.b); ctx.stroke();
     ctx.setLineDash([]);
     ctx.fillStyle = css('--saffron'); ctx.beginPath(); ctx.arc(cx, cy, 3.5, 0, 6.2832); ctx.fill();
+    // the moment the mouth outgrows the colony: one ring spreads from the crossing during a replay
+    if (p < 1) {
+      const k = Math.min(1, (tcut - tr[cross][0]) / (0.15 * tmax));
+      if (k < 1) { ctx.strokeStyle = css('--saffron'); ctx.globalAlpha = 1 - k; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(cx, cy, 3.5 + 16 * k, 0, 6.2832); ctx.stroke(); ctx.globalAlpha = 1; }
+    }
+  }
+  if (p < 1) {
+    const last = tr[tr.length - 1], sx = X(Math.min(tcut, tmax));
+    ctx.strokeStyle = 'rgba(235,223,196,0.28)'; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(sx, pad.t); ctx.lineTo(sx, h - pad.b); ctx.stroke();
+    ctx.fillStyle = '#86c95e'; ctx.beginPath(); ctx.arc(X(last[0]), Yu(last[4]), 2.8, 0, 6.2832); ctx.fill();
+    ctx.fillStyle = '#ff7aa8'; ctx.beginPath(); ctx.arc(X(last[0]), Yu(last[3]), 2.8, 0, 6.2832); ctx.fill();
   }
 }
 
@@ -744,17 +918,29 @@ function renderLaws() {
     }
     return `<article class="law"><header><span class="pill ${cls(law.verdict)}">${t('v_' + law.verdict)}</span><span class="note">${t('w_' + law.world)}</span></header><h3>${esc(law.statement[lang()])}</h3>${body}</article>`;
   }).join('');
-  box.querySelectorAll('canvas.lawc[data-l]').forEach(cv => lawScatter(cv, D.laws.laws[+cv.dataset.l]));
+  box.querySelectorAll('canvas.lawc[data-l]').forEach(cv => {
+    const idx = +cv.dataset.l, law = D.laws.laws[idx], key = 'law:' + law.id;
+    // redraw whichever canvas currently holds this law (a resize can replace it mid-replay)
+    const draw = () => { const el = box.querySelector(`canvas.lawc[data-l="${idx}"]`); if (el && D.laws && D.laws.laws[idx]) lawScatter(el, D.laws.laws[idx], prog(key)); };
+    lawScatter(cv, law, prog(key));
+    arm(key, cv, 2200, draw);
+  });
   const rqLaw = D.laws.laws.find(l => l.id === 'redqueen');
   const rqCv = $('#bRqCanvas');
   if (rqLaw && rqCv && rqLaw.examples && rqLaw.examples.length) {
-    drawRedQueenExample(rqCv, rqLaw.examples[rqExampleIdx]);
+    const drawRq = () => {
+      const el = $('#bRqCanvas'), l = D.laws && D.laws.laws.find(x => x.id === 'redqueen');
+      if (el && l && l.examples && l.examples[rqExampleIdx]) drawRedQueenExample(el, l.examples[rqExampleIdx], prog('rq'));
+    };
+    drawRq();
+    arm('rq', rqCv, 3200, drawRq);
     const tabs = $('#bRqTabs');
     if (tabs) tabs.onclick = (e) => {
       const btn = e.target.closest('button[data-rq]'); if (!btn) return;
       rqExampleIdx = +btn.dataset.rq;
       tabs.querySelectorAll('button').forEach(b => b.classList.toggle('on', +b.dataset.rq === rqExampleIdx));
-      drawRedQueenExample(rqCv, rqLaw.examples[rqExampleIdx]);
+      // choosing a run (or the same one again) plays it from the start
+      play('rq', 3200, drawRq, { restart: true });
     };
   }
 }
@@ -771,6 +957,7 @@ if ($('#bFossilClose')) $('#bFossilClose').onclick = () => { selectedFossil = nu
 if ($('#bFossilFilter')) $('#bFossilFilter').onclick = (e) => {
   const b = e.target.closest('button[data-fm]'); if (!b) return;
   fossilMode = b.dataset.fm;
+  fossilRiseNext = true;
   renderFossils();
 };
 if ($('#bExpHist')) $('#bExpHist').onclick = () => { if (D.history.length) downloadBlob('genesis-perpetual-history.csv', historyToCSV(D.history), 'text/csv;charset=utf-8'); };
