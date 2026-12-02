@@ -8,9 +8,15 @@
 
 ---
 
-## Motion pass on Origins — 2026-12-03 (Claude, local only, not published)
+## Motion pass on Origins — 2026-12-03 (Claude, published)
 
-**الحالة: محلي فقط في `C:\Users\alshi\Desktop\nto`، لم يُرفع ولم يُنشر.** الملف الوحيد المعدَّل في المصدر: `src/origins-ui.js` (ثم `index.html` و`dist/` بالبناء). لا تغيير في المحرك ولا البيانات.
+**الحالة: منشور ومُتحقَّق منه على الإنتاج بتاريخ 2026-12-03.**
+- commit على `main`: `6c11faa5d5b67202dc031c74849a7a78e1a350b4` (فوق `cfaa208`؛ `perpetual-data` و`.github/workflows/` لم تُمس).
+- نشر Vercel: `dpl_6KyT4Fh7jxyTzsiocKdoRTtE5sML`، الحالة `READY`، Production.
+- `GET https://genesis-evolution.vercel.app/`: HTTP 200، `400,830` بايت، SHA-256 `e81b75aed455315dcebf92f4fc7b685f1d78fdbd5cb86015dc57fb63d951f55a`، مطابق لـ `index.html` المبني بعد تطبيع CRLF إلى LF.
+- على الرابط العام (`#origins`): اختيار كائن شغّل `org:mini` و`org:lin` حتى 1، و`motion-settle` مفعّل. نسخة هذا الملف المرفوعة في الـ commit أعلاه سبقت هذا التحديث.
+
+الملف الوحيد المعدَّل في المصدر: `src/origins-ui.js` (ثم `index.html` و`dist/` بالبناء). لا تغيير في المحرك ولا البيانات.
 
 - المفاتيح تبدأ بـ `org:` وتستخدم `window.GenesisMotion` نفسها (`src/worlds.js`)؛ عند تفضيل تقليل الحركة تظهر الحالة النهائية فورًا.
 - **الرسوم الزمنية** (`#oArms` و`#oGenes` عبر `lines()`): نقطة على أحدث قيمة لكل سلسلة صلبة.
