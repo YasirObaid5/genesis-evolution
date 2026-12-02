@@ -8,9 +8,13 @@
 
 ---
 
-## Motion pass on the water column — 2026-12-03 (Claude, local only, not published)
+## Motion pass on the water column — 2026-12-03 (Claude, published)
 
-**الحالة:** مطبّق ومبني ومختبر محليًا في `C:\Users\alshi\Desktop\nto` فقط. **لم يُرفع ولم يُنشر**؛ الإنتاج على `af9cc19`.
+**الحالة: منشور ومُتحقَّق منه على الإنتاج بتاريخ 2026-12-03.**
+- commit على `main`: `7da696723acf9d261928ce38a8b2bbbe15a74875` (فوق `af9cc19`؛ `perpetual-data` و`.github/workflows/` لم تُمس). نسخة الإصدار: `C:\Users\alshi\.codex\releases\genesis-20261203-motion`.
+- نشر Vercel: `dpl_56rqZNvwrvBCJ7VLmxgaG3MocdkB`، الحالة `READY`، Production.
+- `GET https://genesis-evolution.vercel.app/`: HTTP 200، `398,641` بايت، SHA-256 `442413ea810f67500b00565e8a51f16c610343c1dda926ba5a5d2edfdc84ebd1`، مطابق لـ `index.html` المبني بعد تطبيع CRLF إلى LF.
+- على الرابط العام، عبر المسار الحقيقي (المرصد ← «شاهد العالم الأبدي الآن»): انتقل إلى عمود الماء وعدّت الساعة `0 → 224,781 → 249,041`. نسخة هذا الملف المرفوعة في الـ commit أعلاه سبقت هذا التحديث.
 
 - **نواة مشتركة:** نُقلت أدوات الحركة من `obs-ui.js` إلى `src/worlds.js` باسم `window.GenesisMotion` (`play` و`arm` و`prog` و`stop` و`reset` و`settle` و`calm`)، ويستخدمها المرصد وعمود الماء معًا. المفاتيح عامة؛ مفاتيح عمود الماء تبدأ بـ `col:`. صنف CSS `obs-motion` صار `motion-settle`.
 - **عمود الماء (`src/column-ui.js`)** عالم حيّ أصلًا، فلم تُنسخ حركة المرصد حرفيًا:
