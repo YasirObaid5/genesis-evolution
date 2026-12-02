@@ -8,9 +8,13 @@
 
 ---
 
-## Motion pass on the observatory — 2026-12-03 (Claude, local only, not published)
+## Motion pass on the observatory — 2026-12-03 (Claude, published)
 
-**الحالة:** مطبّق ومبني ومختبر محليًا في `C:\Users\alshi\Desktop\nto` فقط. **لم يُرفع إلى GitHub ولم يُنشر**؛ الإنتاج ما زال على commit Gemini `3491146`.
+**الحالة: منشور ومُتحقَّق منه على الإنتاج بتاريخ 2026-12-03.**
+- commit على `main`: `9f8ef6c145d4fc0f1c8b02fbec1232b15269a434` (فوق `3491146` لـ Gemini؛ `perpetual-data` و`.github/workflows/` لم تُمس). نسخة الإصدار: `C:\Users\alshi\.codex\releases\genesis-20261203-motion`.
+- نشر Vercel: `dpl_6H88HG3PwHRS39hapEPgyyw37aR5`، الحالة `READY`، Production.
+- `GET https://genesis-evolution.vercel.app/`: HTTP 200، `392,950` بايت، SHA-256 `10abfb0854164c7ec2978d0f72e21fb71b7d31b24e4d5a91540e36a57846e43a`، مطابق لـ `index.html` المبني بعد تطبيع CRLF إلى LF.
+- على الرابط العام: التُقط عدّاد الأجيال أثناء العدّ (`34,033` ثم `251,898`)، وتغيّرت بكسلات الأحافير المصغّرة عبر الزمن (دوران)، ووُجد صنف `obs-motion`. نسخة هذا الملف المرفوعة في الـ commit أعلاه سبقت هذا التحديث.
 
 بنى هذا العمل على دفعة Gemini أدناه: كانت رسوم المرصد وأحافيره ثابتة تُرسم مرة واحدة. أُضيفت طبقة حركة في `src/obs-ui.js` (قسم `motion`) و`src/template.html` (قسم `observatory motion`). كل حركة تنتهي بالرسم الثابت نفسه بالضبط، وتُعطَّل كليًا مع `prefers-reduced-motion`. لم يُمس أي محرك أو بيانات.
 
